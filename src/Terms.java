@@ -1,36 +1,74 @@
 package dev.vivy.archive;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
-/** Lexical signals from the published index. Never read a chapter to rank it. */
+/** Resolve explicit terms before inferring a topic from co-occurring concepts. */
 final class Terms {
-    private String query;
-    private final Set<String> matched = new HashSet<>();
+    private static final Pattern BOUNDARY = Pattern.compile(
+        "[,，。.!?！？;；\\n]+|\\b(?:but|whereas|however|while)\\b|但是|但|而是|却");
+    private static final Pattern NEGATION = Pattern.compile(
+        "\\b(?:no|never|not(?! only)|[a-z]+n['’]t)\\b|没有|并非|毫无|不(?!仅|但|过)");
+    private static final Pattern COORDINATOR = Pattern.compile("\\band\\b|而且|并且");
+    private static final Pattern SPACE = Pattern.compile("[^\\p{L}\\p{N}]+");
+
+    private final List<String> clauses = new ArrayList<>();
+    private final Map<String,BitSet> matched = new HashMap<>();
     private final Map<String,Integer> scores = new LinkedHashMap<>();
 
     Terms(String text) {
-        query = " " + text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ") + " ";
+        for (String part : BOUNDARY.split(text.toLowerCase(Locale.ROOT))) {
+            // A negation ends one inference window. A new conjunct can assert a
+            // different fact. Preserve ordinary noun lists in affirmative clauses.
+            if (NEGATION.matcher(part).find()) {
+                for (String conjunct : COORDINATOR.split(part)) {
+                    var negation = NEGATION.matcher(conjunct);
+                    addClause(negation.find() ? conjunct.substring(0, negation.start()) : conjunct);
+                }
+            } else addClause(part);
+        }
     }
 
-    boolean contains(String term) {
-        if (term.charAt(0) < 128 && term.charAt(term.length()-1) < 128)
-            return query.contains(" " + term + " ");
-        return query.contains(term);
+    private void addClause(String part) {
+        if (!part.trim().isEmpty()) clauses.add(" " + SPACE.matcher(part).replaceAll(" ") + " ");
+    }
+
+    private String needle(String term) {
+        return term.charAt(0) < 128 && term.charAt(term.length()-1) < 128 ? " " + term + " " : term;
     }
 
     void exact(String id, String term) {
-        scores.merge(id, term.length(), Integer::sum);
+        String word = needle(term);
+        for (String clause : clauses) {
+            if (!clause.contains(word)) continue;
+            scores.merge(id, term.length(), Integer::sum);
+            return;
+        }
     }
 
-    // Only mask compounds for broad inference. Exact aliases were checked first.
     void mask(String compound) {
-        if (query.contains(compound)) query = query.replace(compound, " ");
+        for (int i = 0; i < clauses.size(); i++) {
+            String clause = clauses.get(i);
+            if (clause.contains(compound)) clauses.set(i, clause.replace(compound, " "));
+        }
     }
 
-    void concept(String name) { matched.add(name); }
+    void concept(String name, String term) {
+        String word = needle(term);
+        for (int i = 0; i < clauses.size(); i++) {
+            if (clauses.get(i).contains(word)) matched.computeIfAbsent(name, k -> new BitSet()).set(i);
+        }
+    }
 
     void match(String id, String[] concepts) {
-        for (String name : concepts) if (!matched.contains(name)) return;
+        BitSet common = null;
+        for (String name : concepts) {
+            BitSet hits = matched.get(name);
+            if (hits == null) return;
+            if (common == null) common = (BitSet) hits.clone();
+            else common.and(hits);
+            if (common.isEmpty()) return;
+        }
         scores.putIfAbsent(id, 1);
     }
 

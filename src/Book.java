@@ -49,7 +49,6 @@ final class Book {
         JSONObject terms = index.getJSONObject("terms");
         for (Iterator<String> i = terms.keys(); i.hasNext();) {
             String term = i.next();
-            if (!search.contains(term)) continue;
             JSONArray ids = terms.getJSONArray(term);
             for (int j = 0; j < ids.length(); j++) search.exact(ids.getString(j), term);
         }
@@ -59,12 +58,7 @@ final class Book {
         for (Iterator<String> i = concepts.keys(); i.hasNext();) {
             String name = i.next();
             JSONArray labels = concepts.getJSONArray(name);
-            for (int j = 0; j < labels.length(); j++) {
-                if (search.contains(labels.getString(j))) {
-                    search.concept(name);
-                    break;
-                }
-            }
+            for (int j = 0; j < labels.length(); j++) search.concept(name, labels.getString(j));
         }
         JSONArray matches = index.getJSONArray("matches");
         for (int j = 0; j < matches.length(); j++) {

@@ -159,6 +159,10 @@
         [
           "database",
           "overhead"
+        ],
+        [
+          "database",
+          "delay"
         ]
       ],
       "reproduction": {
@@ -444,7 +448,8 @@
       "database",
       "数据库",
       "查询",
-      "索引"
+      "索引",
+      "index"
     ],
     "measurement": [
       "callbacks",
@@ -452,11 +457,13 @@
       "timing",
       "counter",
       "elapsed",
-      "回调",
       "计数",
       "耗时",
       "计时",
-      "指令数"
+      "指令数",
+      "回调次数",
+      "回调数",
+      "回调量"
     ],
     "overhead": [
       "write",
