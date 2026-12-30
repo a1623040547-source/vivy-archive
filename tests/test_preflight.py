@@ -40,6 +40,19 @@ class ScreeningTests(unittest.TestCase):
         extra['artifacts']['assisted']['ref'] = self.store(b'another revision')
         self.assertEqual(self.check(profile, run)['totals']['wins'], 2)
 
+    def test_off_target_gain_cannot_qualify(self):
+        # Four unused hits and one unrelated win clear aggregate retrieval thresholds.
+        cases = [dict(self.positive, id=str(i), used=False) for i in range(4)]
+        cases += [dict(self.positive, selected=['experiment']), self.negative]
+        profile = snapshot({**self.profile, 'cases': {c['id']: c['expected'] for c in cases}})
+        report = self.check(profile, dict(snapshot=profile, cases=cases))
+        self.assertEqual(report['totals']['hits'], 4)
+        self.assertEqual(report['totals']['extras'], 1)
+        self.assertEqual(report['totals']['wins'], 0)
+        self.assertEqual(report['totals']['off_target_wins'], 1)
+        self.assertEqual(report['decision'], 'skip')
+        self.assertIn('no_paired_gain', report['reasons'])
+
     def test_snapshot_changes(self):
         self.assertEqual(self.check(self.profile, self.run)['decision'], 'independent_review')
         for name in self.profile:

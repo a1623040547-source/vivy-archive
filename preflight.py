@@ -84,7 +84,7 @@ def screen(current, run, artifact_dir=None):
     counted_pairs = set()
     units = recorded.get('units', current['units'])
     totals = dict(targets=0, hits=0, extras=0, negatives=0, negative_errors=0,
-                  invalid=0, invalid_pairs=0, unobserved=0, complete=0, paired=0, wins=0, losses=0,
+                  invalid=0, invalid_pairs=0, unobserved=0, complete=0, paired=0, wins=0, off_target_wins=0, losses=0,
                   input_tokens=0, elapsed_ms=0)
     for row in run['cases']:
         key = row['id']
@@ -127,7 +127,9 @@ def screen(current, run, artifact_dir=None):
         counted_pairs.add(pair)
         delta = int(arms['assisted']['accepted']) - int(arms['plain']['accepted'])
         totals['paired'] += 1
-        totals['wins'] += delta > 0
+        # Only a used, relevant selection can earn credit. Keep every regression.
+        if delta > 0:
+            totals['wins' if choice & gold else 'off_target_wins'] += 1
         totals['losses'] += delta < 0
 
     if not seen or targets(seen, units) != current['targets']:
