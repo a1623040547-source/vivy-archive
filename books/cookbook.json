@@ -1,6 +1,6 @@
 {
   "id": "cookbook",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "title": "How to Build a Cookbook",
   "summary": "Follow a slow list from an expert interview to a reproducible experiment, a searchable lesson and an independent test of its value.",
   "units": [
@@ -43,6 +43,12 @@
       "related": [
         "provenance",
         "experiment"
+      ],
+      "matches": [
+        [
+          "collection",
+          "delay"
+        ]
       ]
     },
     {
@@ -114,11 +120,11 @@
         "One index",
         "Replay"
       ],
-      "body": "Here is a reproducible test from the preparation of this book. In Python’s sqlite3 module, open an in-memory database with cached_statements=0. Create note(id INTEGER PRIMARY KEY, project INTEGER, tick INTEGER). For each integer i from 1 through 10,000 insert (i, i % 100, i // 200). The repeated ticks make tie ordering visible.\n\nRun both queries and fetch every result. For each run, start a fresh counter with set_progress_handler(callback, 1). The callback increments the counter and returns None. Remove it immediately after fetching. Inspect EXPLAIN QUERY PLAN separately.\n\nA   SELECT id FROM note WHERE project=7 ORDER BY tick DESC, id DESC LIMIT 5\nB   SELECT count(*) FROM note WHERE tick=20\n\nRepeat both after CREATE INDEX recent ON note(project, tick DESC, id DESC). Leave the sample data and planner statistics alone.\n\nOn SQLite 3.43.2, A returned 9907, 9807, 9707, 9607 and 9507 both times. A scan and temporary sort gave way to an ordered index search. Progress callbacks fell from 30,913 to 35. B still scanned the table, returned 200 and registered 30,213 callbacks in each run.\n\nThe leading project key makes the five rows easy to find together. B asks about a tick across all projects. Its unchanged result bounds the recommendation. Callback counts approximate engine work and include instrumentation overhead. Measure elapsed time separately with the callback removed, including write cost and index size before recommending deployment.",
+      "body": "Here is a reproducible test from the preparation of this book. In Python’s sqlite3 module, open an in-memory database with cached_statements=0. Create note(id INTEGER PRIMARY KEY, project INTEGER, tick INTEGER). For each integer i from 1 through 10,000 insert (i, i % 100, i // 200). The repeated ticks make tie ordering visible.\n\nRun both queries and fetch every result. For each run, start a fresh counter with set_progress_handler(callback, 1). The callback increments the counter and returns None. Remove it immediately after fetching. Inspect EXPLAIN QUERY PLAN separately.\n\nA   SELECT id FROM note WHERE project=7 ORDER BY tick DESC, id DESC LIMIT 5\nB   SELECT count(*) FROM note WHERE tick=20\n\nRepeat both after CREATE INDEX recent ON note(project, tick DESC, id DESC). Leave the sample data and planner statistics alone.\n\nOn SQLite 3.43.2, A returned 9907, 9807, 9707, 9607 and 9507 both times. A scan and temporary sort gave way to an ordered index search. Progress callbacks fell from 30,913 to 35. B still scanned the table, returned 200 and registered 30,213 callbacks in each run.\n\nThe leading project key makes the five rows easy to find together. B asks about a tick across all projects. Its unchanged result bounds the recommendation. Callback counts approximate engine work and include instrumentation overhead. Measure elapsed time separately with the callback removed, including write cost and index size before recommending deployment.\n\nOmit the secondary order on id as a fault injection. With this fixture on SQLite 3.43.2, the fifth result changed from 9407 to 9507 after indexing. A smaller callback count hid a changed answer. Keep the tie-breaker when comparing cost.",
       "when": "Testing whether a proposed practice causes an improvement.",
       "avoid": "Treating fewer callbacks as a measured change in device latency or relying on exact query plan text across versions.",
       "method": "Freeze inputs and environment. Vary one intervention. Pair the target case with a counterexample and compare outputs before cost.",
-      "verify": "Reproduce both result sets and inspect work separately. Preserve regressions, unchanged cases and engine version.",
+      "verify": "Compare ordered IDs including ties, then read work, write work and space. Time the device separately without instrumentation.",
       "evidence": [
         {
           "title": "SQLite · Query Progress Callbacks",
@@ -138,7 +144,56 @@
         "provenance",
         "representation",
         "evaluation"
-      ]
+      ],
+      "matches": [
+        [
+          "collection",
+          "delay"
+        ],
+        [
+          "database",
+          "measurement"
+        ],
+        [
+          "database",
+          "overhead"
+        ]
+      ],
+      "reproduction": {
+        "environment": "Python sqlite3, in memory, cached_statements=0. Reference counts from SQLite 3.43.2.",
+        "table": "CREATE TABLE note(id INTEGER PRIMARY KEY, project INTEGER, tick INTEGER)",
+        "seed": "Insert (i, i % 100, i // 200) for integers 1 through 10000 in ascending order.",
+        "intervention": "CREATE INDEX recent ON note(project, tick DESC, id DESC)",
+        "measure": "Fetch all results before and after indexing. Reset set_progress_handler(callback, 1) per operation. Count calls and return None. Disable before reading page_count. Measure elapsed time separately without the callback.",
+        "cases": [
+          {
+            "query": "SELECT id FROM note WHERE project=7 ORDER BY tick DESC, id DESC LIMIT 5",
+            "expected": [
+              9907,
+              9807,
+              9707,
+              9607,
+              9507
+            ],
+            "callbacks": [
+              30913,
+              35
+            ]
+          },
+          {
+            "query": "SELECT count(*) FROM note WHERE tick=20",
+            "expected": [
+              200
+            ],
+            "callbacks": [
+              30213,
+              30213
+            ]
+          }
+        ],
+        "negative": "Drop the id tie-breaker. The last row changed from 9407 to 9507 on the reference engine. Other plans can return different ties.",
+        "tradeoff": "Measure write cost with INSERT INTO note VALUES(10001,1,50), then undo that insert. Compare page_count. Engine work and size can rise even when reads improve."
+      }
     },
     {
       "id": "representation",
@@ -348,5 +403,62 @@
         "evaluation"
       ]
     }
-  ]
+  ],
+  "concepts": {
+    "collection": [
+      "list",
+      "lists",
+      "notes",
+      "entries",
+      "笔记",
+      "列表",
+      "记录",
+      "条目"
+    ],
+    "delay": [
+      "slow",
+      "lag",
+      "latency",
+      "delay",
+      "迟缓",
+      "卡顿",
+      "延迟",
+      "慢",
+      "耗时"
+    ],
+    "database": [
+      "sqlite",
+      "sql",
+      "query",
+      "queries",
+      "database",
+      "数据库",
+      "查询",
+      "索引"
+    ],
+    "measurement": [
+      "callbacks",
+      "progress handler",
+      "timing",
+      "counter",
+      "elapsed",
+      "回调",
+      "计数",
+      "耗时",
+      "计时",
+      "指令数"
+    ],
+    "overhead": [
+      "write",
+      "writes",
+      "edits",
+      "inserts",
+      "insert",
+      "storage",
+      "写入",
+      "插入",
+      "占用",
+      "空间开销"
+    ]
+  }
 }

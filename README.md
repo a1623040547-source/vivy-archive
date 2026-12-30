@@ -14,11 +14,11 @@ To use the service in Vivy, verify the app identity, bind the app and save the f
 {
   "description": "Find evidence and checks for authoring a professional Cookbook.",
   "prompt": "Pass a short query as stdin. Use a returned unit ID for its evidence and checks.",
-  "jni": "archive@4/cookbook"
+  "jni": "archive@5/cookbook"
 }
 ```
 
-The provider accepts a phrase such as `recent notes slow to open` or an exact ID such as `experiment`. A phrase returns up to three lexical matches. An ID returns one decision with limits, checks and citations. Check the inner status for `no_match`, `empty_query`, `query_too_long`, `over_budget` or `unavailable`. A transport receipt alone says nothing about relevance. No model or network request runs during lookup.
+The provider accepts a phrase such as `recent notes slow to open` or an exact ID such as `experiment`. A phrase returns up to three lexical matches. A pair of related concepts can match across intervening words. An ID returns one decision with limits, checks and citations. If a result includes a replay reference, pass it as the next input. For example, `experiment/replay` returns the SQLite fixture, controls and reference measurements. Reading a fixture never runs it. Check the inner status for `no_match`, `empty_query`, `query_too_long`, `over_budget` or `unavailable`. A transport receipt alone says nothing about relevance. No model or network request runs during lookup.
 
 ## Development
 

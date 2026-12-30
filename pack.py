@@ -19,7 +19,16 @@ def pack(book, dest):
     ids = [u['id'] for u in book['units']]
     require(ids and len(ids) == len(set(ids)), 'duplicate ID')
     index = {k: book[k] for k in ('id', 'version', 'title', 'summary')}
-    index.update(titles={}, terms={}, incoming={key: [] for key in ids})
+    def label(value):
+        require(isinstance(value, str), 'term')
+        normalized = re.sub(r'[\W_]+', ' ', value.lower()).strip()
+        require(normalized, 'term')
+        return normalized
+
+    index.update(titles={}, terms={}, incoming={key: [] for key in ids}, concepts={}, matches=[])
+    for name, aliases in book.get('concepts', {}).items():
+        require(name and isinstance(aliases, list) and aliases, 'concept')
+        index['concepts'][name] = sorted(set(map(label, aliases)))
     files = {}
     for u in book['units']:
         key = u['id']
@@ -39,11 +48,25 @@ def pack(book, dest):
             index['incoming'][target].append(key)
         index['titles'][key] = u['title']
         for term in u['terms']:
-            label = re.sub(r'[\W_]+', ' ', term.lower()).strip()
-            require(label, key + '.term')
-            index['terms'].setdefault(label, []).append(key)
+            postings = index['terms'].setdefault(label(term), [])
+            if key not in postings:
+                postings.append(key)
+        for pair in u.get('matches', []):
+            require(isinstance(pair, list) and len(pair) == 2 and pair[0] != pair[1]
+                    and all(c in index['concepts'] for c in pair), key + '.matches')
+            index['matches'].append([key, *pair])
         card = {k: u[k] for k in ('id', 'title', 'when', 'avoid', 'method', 'verify', 'related')}
         card.update(book=book['id'], version=book['version'], evidence=u['evidence'])
+        if 'reproduction' in u:
+            data = u['reproduction']
+            require(isinstance(data, dict) and isinstance(data.get('cases'), list)
+                    and data['cases'] and all(isinstance(case, dict) and case for case in data['cases'])
+                    and all(isinstance(data.get(k), str) and data[k].strip()
+                            for k in ('environment', 'measure', 'negative')), key + '.reproduction')
+            replay = dict(book=book['id'], version=book['version'], id=key, reproduction=data)
+            require(len(encode(replay)) < 3600, key + '.replay')
+            files[key + '.replay'] = encode(replay)
+            card['replay'] = key + '/replay'
         require(len(encode(card)) < 3600, key + '.budget')
         files[key + '.card'] = encode(card)
         files[key + '.page'] = encode(u)

@@ -52,3 +52,11 @@ class EditionTests(unittest.TestCase):
     def test_id_is_not_a_path(self):
         self.unit['id'] = '../outside'
         self.invalid()
+
+    def test_incomplete_reproduction(self):
+        self.unit["reproduction"] = {"environment": "unspecified"}
+        self.invalid()
+
+    def test_replay_budget(self):
+        self.book["units"][2]["reproduction"]["negative"] = "x" * 4100
+        self.invalid()

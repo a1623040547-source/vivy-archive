@@ -30,34 +30,48 @@ final class Book {
         return read(id + ".page");
     }
 
-    private static boolean matches(String text, String term) {
-        if (term.charAt(0) < 128 && term.charAt(term.length()-1) < 128) return (" " + text + " ").contains(" " + term + " ");
-        return text.contains(term);
-    }
-
     String query(String input) throws Exception {
         String q = input.trim().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) return "{\"status\":\"empty_query\"}";
         if (q.length() > 512) return "{\"status\":\"query_too_long\"}";
+        if (q.endsWith("/replay")) {
+            String id = q.substring(0, q.length() - 7);
+            if (!titles.has(id) || !read(id + ".card").has("replay"))
+                return "{\"status\":\"no_match\"}";
+            return limited(read(id + ".replay").put("status", "found"));
+        }
         if (titles.has(q)) {
             JSONObject card = read(q + ".card");
             card.put("incoming", index.getJSONObject("incoming").getJSONArray(q));
             return limited(card.put("status","found"));
         }
-        q = q.replaceAll("[\\p{P}\\s]+", " ");
+        Terms search = new Terms(q);
         JSONObject terms = index.getJSONObject("terms");
-        Map<String,Integer> scores = new LinkedHashMap<>();
         for (Iterator<String> i = terms.keys(); i.hasNext();) {
             String term = i.next();
-            if (!matches(q, term)) continue;
+            if (!search.contains(term)) continue;
             JSONArray ids = terms.getJSONArray(term);
-            for (int j = 0; j < ids.length(); j++)
-                scores.merge(ids.getString(j), term.length(), Integer::sum);
+            for (int j = 0; j < ids.length(); j++) search.exact(ids.getString(j), term);
         }
-        List<String> ids = new ArrayList<>(scores.keySet());
-        ids.sort(Comparator.comparingInt((String id) -> scores.get(id)).reversed());
+        JSONObject concepts = index.getJSONObject("concepts");
+        for (Iterator<String> i = concepts.keys(); i.hasNext();) {
+            String name = i.next();
+            JSONArray labels = concepts.getJSONArray(name);
+            for (int j = 0; j < labels.length(); j++) {
+                if (search.contains(labels.getString(j))) {
+                    search.concept(name);
+                    break;
+                }
+            }
+        }
+        JSONArray matches = index.getJSONArray("matches");
+        for (int j = 0; j < matches.length(); j++) {
+            JSONArray pair = matches.getJSONArray(j);
+            search.pair(pair.getString(0), pair.getString(1), pair.getString(2));
+        }
+        List<String> ids = search.ranked();
         JSONArray candidates = new JSONArray();
-        for (String id : ids.subList(0, Math.min(3, ids.size())))
+        for (String id : ids)
             candidates.put(new JSONObject().put("id",id).put("title",titles.getString(id)));
         return limited(new JSONObject().put("book",index.getString("id")).put("version",index.getString("version"))
             .put("status",ids.isEmpty() ? "no_match" : "candidates").put("units",candidates));

@@ -1,0 +1,92 @@
+"""Paired offline checks for the packaged chapter, matcher and SQLite controls."""
+import json
+import sqlite3
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from pack import pack
+
+
+def rank(index, requests, classes, pairs=True):
+    rows = [('exact', term, key) for term, keys in index['terms'].items() for key in keys]
+    if pairs:
+        rows.extend(('concept', alias, group) for group, aliases in index['concepts'].items()
+                    for alias in aliases)
+        rows.extend(('pair', *pair) for pair in index['matches'])
+    rows.extend(('query', q) for q in requests)
+    return subprocess.check_output(['java', '-cp', classes, 'dev.vivy.archive.Rank'],
+        input=''.join('\t'.join(row) + '\n' for row in rows), encoding='utf-8').splitlines()
+
+
+class LookupTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.book = json.loads(Path('books/cookbook.json').read_text())
+        pack(self.book, self.root)
+
+    def test_pairs(self):
+        subprocess.run(['javac', '-d', self.root, 'src/Terms.java', 'tests/Rank.java'], check=True)
+        index = json.loads((self.root / 'catalog.json').read_text())
+        queries = ['最近五条笔记打开很慢', '给列表加索引后回调次数少了，手机会更快吗',
+                   'recent notes slow to open', '服务暂停', '写笔记', 'SQL callbacks',
+                   'Show a list of files', 'Slow replies', '给笔记本换电池']
+        self.assertEqual(rank(index, queries, self.root, False)[:2], ['', ''])
+        self.assertEqual(rank(index, queries, self.root),
+                         ['decision experiment', 'experiment', 'decision experiment',
+                          '', '', 'experiment', '', '', ''])
+
+    def test_invalid_reference(self):
+        self.book['units'][0]['matches'] = [['collection', 'missing']]
+        with self.assertRaises(ValueError):
+            pack(self.book, self.root)
+
+    def test_replay(self):
+        card = json.loads((self.root / 'experiment.card').read_text())
+        self.assertEqual(card['replay'], 'experiment/replay')
+        self.assertNotIn('reproduction', card)
+        replay = json.loads((self.root / 'experiment.replay').read_text())
+        self.assertEqual(replay['version'], card['version'])
+        fixture = replay['reproduction']
+        db = sqlite3.connect(':memory:', cached_statements=0)
+        self.addCleanup(db.close)
+        db.execute(fixture['table'])
+        db.executemany('INSERT INTO note VALUES(?,?,?)', ((i, i % 100, i // 200) for i in range(1, 10001)))
+
+        def measure(statement):
+            calls = 0
+            def step():
+                nonlocal calls
+                calls += 1
+            db.set_progress_handler(step, 1)
+            try:
+                rows = [r[0] for r in db.execute(statement)]
+            finally:
+                db.set_progress_handler(None, 0)
+            return rows, calls
+
+        def trial():
+            rows = [measure(item['query']) for item in fixture['cases']]
+            missing_tie = measure(fixture['cases'][0]['query'].replace(', id DESC', ''))
+            pages = db.execute('PRAGMA page_count').fetchone()[0]
+            db.execute('SAVEPOINT write_check')
+            work = measure('INSERT INTO note VALUES(10001,1,50)')[1]
+            db.execute('ROLLBACK TO write_check')
+            db.execute('RELEASE write_check')
+            return rows, missing_tie, pages, work
+
+        before = trial()
+        db.execute(fixture['intervention'])
+        after = trial()
+        for n, case in enumerate(fixture['cases']):
+            self.assertEqual(before[0][n][0], case['expected'])
+            self.assertEqual(after[0][n][0], case['expected'])
+            if sqlite3.sqlite_version == '3.43.2':
+                self.assertEqual([before[0][n][1], after[0][n][1]], case['callbacks'])
+        if sqlite3.sqlite_version == '3.43.2':
+            self.assertNotEqual(before[1][0], after[1][0])
+            self.assertLess(after[1][1], before[1][1])
+        print(sqlite3.sqlite_version, 'baseline', before, 'indexed', after)
