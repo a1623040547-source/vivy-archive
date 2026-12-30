@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -42,7 +43,37 @@ def snapshot(config):
                         for f in ('Book.java', 'Terms.java')}}
 
 
-def screen(current, run):
+def verified_pair(arms, directory):
+    """Resolve opaque content references locally, without following caller paths."""
+    if directory is None or not isinstance(arms, dict):
+        return False
+    refs = set()
+    for name in ('plain', 'assisted'):
+        arm = arms.get(name)
+        if not isinstance(arm, dict) or type(arm.get('accepted')) is not bool:
+            return False
+        ref = arm.get('ref')
+        if not isinstance(ref, str) or not re.fullmatch('[0-9a-f]{64}', ref) or ref in refs:
+            return False
+        path = directory / ref
+        try:
+            if directory.is_symlink() or path.is_symlink() or not path.is_file():
+                return False
+            checksum = hashlib.sha256()
+            has_content = False
+            with path.open('rb') as source:
+                for block in iter(lambda: source.read(65536), b''):
+                    checksum.update(block)
+                    has_content |= bool(block.strip())
+            if not has_content or checksum.hexdigest() != ref:
+                return False
+        except OSError:
+            return False
+        refs.add(ref)
+    return True
+
+
+def screen(current, run, artifact_dir=None):
     """An eligible result still needs independent evaluation. Unknown is not failure."""
     reasons = []
     recorded = run.get('snapshot') or {}
@@ -52,7 +83,7 @@ def screen(current, run):
     seen = {}
     units = recorded.get('units', current['units'])
     totals = dict(targets=0, hits=0, extras=0, negatives=0, negative_errors=0,
-                  invalid=0, unobserved=0, complete=0, paired=0, wins=0, losses=0,
+                  invalid=0, invalid_pairs=0, unobserved=0, complete=0, paired=0, wins=0, losses=0,
                   input_tokens=0, elapsed_ms=0)
     for row in run['cases']:
         key = row['id']
@@ -85,8 +116,8 @@ def screen(current, run):
         if not choice or row.get('used') is not True:
             continue
         arms = row.get('artifacts', {})
-        if not all(isinstance(arms.get(a), dict) and arms[a].get('ref')
-                   and type(arms[a].get('accepted')) is bool for a in ('plain', 'assisted')):
+        if not verified_pair(arms, artifact_dir):
+            totals['invalid_pairs'] += 1
             continue
         delta = int(arms['assisted']['accepted']) - int(arms['plain']['accepted'])
         totals['paired'] += 1
@@ -100,6 +131,8 @@ def screen(current, run):
         reasons.append('incomplete_coverage')
     if t['invalid']:
         reasons.append('invalid_selection')
+    if t['invalid_pairs']:
+        reasons.append('invalid_artifact_pair')
     if 5 * t['hits'] < 4 * (t['hits'] + t['extras']):
         reasons.append('precision_below_80pct')
     if 2 * t['hits'] < t['targets']:
@@ -118,5 +151,7 @@ if __name__ == '__main__':
     cli.add_argument('run', type=Path, nargs='?')
     args = cli.parse_args()
     profile = snapshot(json.loads(args.config.read_bytes()))
-    output = screen(profile, json.loads(args.run.read_bytes())) if args.run else profile
+    output = profile
+    if args.run:
+        output = screen(profile, json.loads(args.run.read_bytes()), args.run.parent / 'artifacts')
     print(json.dumps(output, indent=2))
