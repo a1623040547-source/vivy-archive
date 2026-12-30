@@ -14,18 +14,19 @@ import java.util.*;
 public final class Reader extends Activity {
     private static final int INK = 0xff1b252b, MUTED = 0xff515c64, RED = 0xff9a3925;
     private Book book;
-    private String current;
+    private final ReadingTrail trail = new ReadingTrail();
     private LinearLayout page;
     private ScrollView scroll;
     private SharedPreferences local;
-    private int atIndex;
+    private boolean handlingBack;
+    private ViewTreeObserver.OnPreDrawListener restorePosition;
     private Runnable backHandler;
 
     private void installBackHandler() {
         if (android.os.Build.VERSION.SDK_INT < 33) return;
-        android.window.OnBackInvokedCallback callback = () -> show(null);
+        android.window.OnBackInvokedCallback callback = this::returnToPrevious;
         backHandler = () -> {
-            if (current == null) getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(callback);
+            if (!handlingBack) getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(callback);
             else getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
         };
@@ -49,9 +50,20 @@ public final class Reader extends Activity {
         local = getSharedPreferences("practice", MODE_PRIVATE);
         try {
             book = new Book(getAssets());
-            atIndex = state == null ? 0 : state.getInt("atIndex");
-            show(state == null ? null : state.getString("current"));
-            if (state != null) scroll.post(() -> scroll.scrollTo(0, state.getInt("top")));
+            if (state != null) {
+                if (state.containsKey("chapters")) {
+                    trail.restore(state.getInt("atIndex"), state.getStringArrayList("chapters"),
+                        state.getIntegerArrayList("offsets"), book.titles::has);
+                } else {
+                    String id = state.getString("current");
+                    if (id == null) trail.remember(state.getInt("top"));
+                    else if (book.titles.has(id)) {
+                        trail.open(id, state.getInt("atIndex"));
+                        trail.remember(state.getInt("top"));
+                    } else trail.remember(state.getInt("atIndex"));
+                }
+            }
+            render(false);
         } catch (Exception e) {
             line("This edition could not be opened.", 19, INK);
         }
@@ -59,14 +71,20 @@ public final class Reader extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putString("current", current);
-        state.putInt("atIndex", atIndex);
-        state.putInt("top", scroll.getScrollY());
+        if (restorePosition == null) trail.remember(scroll.getScrollY());
+        state.putInt("atIndex", trail.indexTop());
+        state.putStringArrayList("chapters", trail.chapters());
+        state.putIntegerArrayList("offsets", trail.offsets());
     }
 
     @Override public void onBackPressed() {
-        if (current == null) super.onBackPressed();
-        else show(null);
+        if (!handlingBack) super.onBackPressed();
+        else returnToPrevious();
+    }
+
+    private void returnToPrevious() {
+        trail.back();
+        render(false);
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -102,10 +120,17 @@ public final class Reader extends Activity {
     }
 
     private void show(String id) {
-        if (current == null && id != null) atIndex = scroll.getScrollY();
-        boolean changed = (current == null) != (id == null);
-        current = id;
-        if (changed && backHandler != null) backHandler.run();
+        if (id == null) trail.contents();
+        else trail.open(id, scroll.getScrollY());
+        render(false);
+    }
+
+    private void render(boolean atNote) {
+        String id = trail.chapter();
+        if (handlingBack != (id != null)) {
+            handlingBack = id != null;
+            if (backHandler != null) backHandler.run();
+        }
         page.removeAllViews();
         try {
             if (id == null) contents();
@@ -114,7 +139,15 @@ public final class Reader extends Activity {
             line("This section is unavailable.", 17, INK);
             link("Back to contents", () -> show(null));
         }
-        scroll.post(() -> scroll.scrollTo(0, id == null ? atIndex : 0));
+        ViewTreeObserver observer = scroll.getViewTreeObserver();
+        if (restorePosition != null) observer.removeOnPreDrawListener(restorePosition);
+        restorePosition = () -> {
+            scroll.getViewTreeObserver().removeOnPreDrawListener(restorePosition);
+            restorePosition = null;
+            scroll.scrollTo(0, atNote ? page.getHeight() : trail.top());
+            return true;
+        };
+        observer.addOnPreDrawListener(restorePosition);
     }
 
     private float lineWidth(String text) {
@@ -159,7 +192,7 @@ public final class Reader extends Activity {
     private void chapter(String id) throws Exception {
         JSONObject u = book.page(id);
         link("‹   Contents", () -> show(null));
-        line(u.getString("title"), 31, INK);
+        line(u.getString("title"), 31, INK).setAccessibilityHeading(true);
         line(u.getString("body"), 18, INK).setTypeface(Typeface.SERIF);
         JSONArray steps = u.getJSONArray("diagram");
         for (int i = 0; i < steps.length(); i++) {
@@ -232,14 +265,12 @@ public final class Reader extends Activity {
                 String value = note.getText().toString().trim();
                 if (!value.isEmpty()) {
                     local.edit().putString(id, value).putString(id + ".edition", book.index.optString("version")).apply();
-                    show(id);
-                    scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+                    render(true);
                 }
             }).setNegativeButton("Cancel", null)
             .setNeutralButton(local.contains(id) ? "Remove" : null, (d, w) -> {
                 local.edit().remove(id).remove(id + ".edition").apply();
-                show(id);
-                scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+                render(true);
             }).create();
         window.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
