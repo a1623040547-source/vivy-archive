@@ -124,6 +124,9 @@ def screen(current, run, artifact_dir=None):
             totals[metric] += value
         expected = row['expected']
         gold = set(expected)
+        used = row.get('used', False)
+        if type(used) is not bool and 'invalid_used_flag' not in reasons:
+            reasons.append('invalid_used_flag')
         if row.get('observed') is not True:
             totals['unobserved'] += 1
             continue
@@ -137,15 +140,18 @@ def screen(current, run, artifact_dir=None):
         totals['hits'] += len(choice & gold)
         totals['extras'] += len(choice - gold)
         totals['negatives'] += not gold
-        totals['negative_errors'] += not gold and (invalid or bool(choice))
+        totals['negative_errors'] += not gold and (invalid or bool(choice) or used is True)
         totals['complete'] += bool(gold) and choice == gold
         # A displayed candidate is not evidence that it informed an artifact.
-        if not choice or row.get('used') is not True:
+        if used is not True:
             continue
+        # Reject unbound use, but still account for costs and verified losses.
+        if not choice and 'used_without_selection' not in reasons:
+            reasons.append('used_without_selection')
         if row['input_tokens'] == 0 and 'missing_input_cost' not in reasons:
             reasons.append('missing_input_cost')
         if current['strategy'] == METHOD:
-            refs = [current['methods'].get(name) for name in selected]
+            refs = [current['methods'].get(name) for name in selected] if choice else []
             if (None in refs or row.get('method_refs') != refs) and 'method_context_changed' not in reasons:
                 reasons.append('method_context_changed')
         arms = row.get('artifacts', {})

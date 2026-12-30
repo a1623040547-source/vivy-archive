@@ -183,3 +183,38 @@ class ScreeningTests(unittest.TestCase):
             self.assertIn('method_context_changed', self.check(profile, self.run)['reasons'])
         self.positive['method_refs'] = [digest(data)]
         self.assertEqual(self.check(profile, self.run)['decision'], 'independent_review')
+
+    def test_used_empty_control_cannot_hide_verified_loss(self):
+        profile = snapshot(dict(self.config, strategy='method-v1'))
+        self.run['snapshot'] = profile
+        self.positive['method_refs'] = [profile['methods']['index']]
+        self.negative.update(used=True, input_tokens=0, artifacts={
+            'plain': dict(ref=self.store(b'old'), accepted=True),
+            'assisted': dict(ref=self.store(b'new'), accepted=False)})
+        for selected in [[], None, ['unknown'], ['index', 'index']]:
+            with self.subTest(selected=selected):
+                self.negative['selected'] = selected
+                report = self.check(profile, self.run)
+                self.assertEqual(report['decision'], 'skip')
+                self.assertIn('used_without_selection', report['reasons'])
+                self.assertIn('missing_input_cost', report['reasons'])
+                self.assertIn('method_context_changed', report['reasons'])
+                self.assertEqual(report['totals']['negative_errors'], 1)
+                self.assertEqual(report['totals']['losses'], 1)
+        self.negative.update(selected=[], method_refs=[], input_tokens=5)
+        del self.negative['artifacts']
+        report = self.check(profile, self.run)
+        self.assertIn('used_without_selection', report['reasons'])
+        self.assertIn('invalid_artifact_pair', report['reasons'])
+
+    def test_used_flag_is_optional_but_strictly_boolean(self):
+        for value in [None, 0, 1, 'true', 'false', [], {}]:
+            with self.subTest(value=value):
+                self.negative['used'] = value
+                report = self.check(self.profile, self.run)
+                self.assertEqual(report['decision'], 'skip')
+                self.assertIn('invalid_used_flag', report['reasons'])
+        self.negative['used'] = False
+        self.assertEqual(self.check(self.profile, self.run)['decision'], 'independent_review')
+        self.negative.update(observed=False, used=1)
+        self.assertIn('invalid_used_flag', self.check(self.profile, self.run)['reasons'])
