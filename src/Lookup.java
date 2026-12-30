@@ -7,6 +7,10 @@ import java.util.UUID;
 
 /** The isolated process can see public APK assets only. */
 public final class Lookup extends Service {
+    // One main-looper handler per isolated service. Keep only the published
+    // catalogue, never callers' queries, chapter bodies or reply objects.
+    private Book book;
+
     @Override public IBinder onBind(Intent intent) {
         if (!android.os.Process.isIsolated()) return null;
         return new Messenger(new Handler(Looper.getMainLooper(), this::answer)).getBinder();
@@ -22,7 +26,8 @@ public final class Lookup extends Service {
             String text = data.getString("stdin", "");
             String output;
             try {
-                output = new Book(getAssets()).query(text);
+                if (book == null) book = new Book(getAssets());
+                output = book.query(text);
             } catch (Exception invalid) {
                 output = "{\"status\":\"unavailable\"}";
             }

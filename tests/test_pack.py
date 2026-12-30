@@ -33,6 +33,16 @@ class EditionTests(unittest.TestCase):
             pack(self.book, self.root)
         self.assertFalse(list(self.root.iterdir()))
 
+    def test_replay_directory_only_advertises_packed_fixtures(self):
+        pack(self.book, self.root)
+        catalog = json.loads((self.root / 'catalog.json').read_bytes())
+        replays = {p.stem: p.stem + '/replay' for p in self.root.glob('*.replay')}
+        self.assertEqual(catalog['replays'], replays)
+        self.assertTrue(replays)
+        for key in catalog['titles']:
+            card = json.loads((self.root / (key + '.card')).read_bytes())
+            self.assertEqual(replays.get(key), card.get('replay'))
+
     def test_duplicate(self):
         self.book['units'].append(self.unit)
         self.invalid()

@@ -36,8 +36,11 @@ final class Book {
         if (q.length() > 512) return "{\"status\":\"query_too_long\"}";
         if (q.endsWith("/replay")) {
             String id = q.substring(0, q.length() - 7);
-            if (!titles.has(id) || !read(id + ".card").has("replay"))
-                return "{\"status\":\"no_match\"}";
+            if (!titles.has(id)) return "{\"status\":\"no_match\"}";
+            JSONObject replays = index.optJSONObject("replays");
+            boolean available = replays == null
+                ? read(id + ".card").has("replay") : q.equals(replays.optString(id));
+            if (!available) return "{\"status\":\"no_match\"}";
             return limited(read(id + ".replay").put("status", "found"));
         }
         if (titles.has(q)) {

@@ -65,6 +65,7 @@ def pack(book, dest):
         index['concepts'][name] = sorted(set(map(label, aliases)))
     files = {}
     index['fields'] = {}
+    index['replays'] = {}
     for u in book['units']:
         key = u['id']
         require(re.fullmatch('[a-z][a-z0-9_-]{0,47}', key), key)
@@ -108,6 +109,7 @@ def pack(book, dest):
             require(len(encode(replay)) < 3600, key + '.replay')
             files[key + '.replay'] = encode(replay)
             card['replay'] = key + '/replay'
+            index['replays'][key] = card['replay']
         require(len(encode(card)) < 3600, key + '.budget')
         files[key + '.card'] = encode(card)
         files[key + '.page'] = encode(u)
