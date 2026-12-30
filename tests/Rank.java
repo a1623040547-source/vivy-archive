@@ -19,7 +19,8 @@ final class Rank {
                 switch (r[0]) {
                     case "exact": if (terms.contains(r[1])) terms.exact(r[2], r[1]); break;
                     case "concept": if (terms.contains(r[1])) terms.concept(r[2]); break;
-                    case "pair": terms.pair(r[1], r[2], r[3]); break;
+                    case "mask": terms.mask(r[1]); break;
+                    case "match": terms.match(r[1], Arrays.copyOfRange(r, 2, r.length)); break;
                     default: throw new AssertionError(r[0]);
                 }
             }

@@ -9,12 +9,13 @@ from pathlib import Path
 from pack import pack
 
 
-def rank(index, requests, classes, pairs=True):
+def rank(index, requests, classes, groups=True):
     rows = [('exact', term, key) for term, keys in index['terms'].items() for key in keys]
-    if pairs:
+    if groups:
+        rows.extend(('mask', word) for word in index['compounds'])
         rows.extend(('concept', alias, group) for group, aliases in index['concepts'].items()
                     for alias in aliases)
-        rows.extend(('pair', *pair) for pair in index['matches'])
+        rows.extend(('match', *group) for group in index['matches'])
     rows.extend(('query', q) for q in requests)
     return subprocess.check_output(['java', '-cp', classes, 'dev.vivy.archive.Rank'],
         input=''.join('\t'.join(row) + '\n' for row in rows), encoding='utf-8').splitlines()
@@ -28,7 +29,7 @@ class LookupTests(unittest.TestCase):
         self.book = json.loads(Path('books/cookbook.json').read_text())
         pack(self.book, self.root)
 
-    def test_pairs(self):
+    def test_groups(self):
         subprocess.run(['javac', '-d', self.root, 'src/Terms.java', 'tests/Rank.java'], check=True)
         index = json.loads((self.root / 'catalog.json').read_text())
         queries = ['最近五条笔记打开很慢', '给列表加索引后回调次数少了，手机会更快吗',
@@ -38,6 +39,12 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(rank(index, queries, self.root),
                          ['decision experiment', 'experiment', 'decision experiment',
                           '', '', 'experiment', '', '', ''])
+
+        queries = ['笔记本开机很慢', '笔记同步很慢排查网络', 'latest notes take forever to load',
+                   '记录仪打开速度很慢', '笔记列表上传迟缓', 'Sorting a video collection is slow',
+                   '笔记本电脑打开慢，另一个项目的列表加载也慢']
+        self.assertEqual(rank(index, queries, self.root),
+                         ['', '', 'decision experiment', '', '', '', 'decision experiment'])
 
     def test_invalid_reference(self):
         self.book['units'][0]['matches'] = [['collection', 'missing']]

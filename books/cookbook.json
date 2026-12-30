@@ -47,6 +47,7 @@
       "matches": [
         [
           "collection",
+          "read",
           "delay"
         ]
       ]
@@ -148,6 +149,7 @@
       "matches": [
         [
           "collection",
+          "read",
           "delay"
         ],
         [
@@ -424,7 +426,15 @@
       "卡顿",
       "延迟",
       "慢",
-      "耗时"
+      "耗时",
+      "forever",
+      "ages",
+      "a long time",
+      "sluggish",
+      "stutter",
+      "迟迟",
+      "等待",
+      "卡住"
     ],
     "database": [
       "sqlite",
@@ -459,6 +469,32 @@
       "插入",
       "占用",
       "空间开销"
+    ],
+    "read": [
+      "load",
+      "loading",
+      "open",
+      "opening",
+      "display",
+      "show",
+      "render",
+      "refresh",
+      "refreshing",
+      "sorted",
+      "sort",
+      "加载",
+      "打开",
+      "刷新",
+      "显示",
+      "排序",
+      "读取",
+      "翻页"
     ]
-  }
+  },
+  "compounds": [
+    "笔记本",
+    "记录仪",
+    "记录片",
+    "慢动作"
+  ]
 }

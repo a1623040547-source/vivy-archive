@@ -26,6 +26,8 @@ def pack(book, dest):
         return normalized
 
     index.update(titles={}, terms={}, incoming={key: [] for key in ids}, concepts={}, matches=[])
+    # Keep lexical boundaries out of the runtime's language-independent matcher.
+    index['compounds'] = sorted({label(s) for s in book.get('compounds', [])}, key=lambda s: (-len(s), s))
     for name, aliases in book.get('concepts', {}).items():
         require(name and isinstance(aliases, list) and aliases, 'concept')
         index['concepts'][name] = sorted(set(map(label, aliases)))
@@ -51,10 +53,11 @@ def pack(book, dest):
             postings = index['terms'].setdefault(label(term), [])
             if key not in postings:
                 postings.append(key)
-        for pair in u.get('matches', []):
-            require(isinstance(pair, list) and len(pair) == 2 and pair[0] != pair[1]
-                    and all(c in index['concepts'] for c in pair), key + '.matches')
-            index['matches'].append([key, *pair])
+        for group in u.get('matches', []):
+            require(isinstance(group, list) and len(group) >= 2
+                    and all(isinstance(c, str) and c in index['concepts'] for c in group)
+                    and len(set(group)) == len(group), key + '.matches')
+            index['matches'].append([key, *group])
         card = {k: u[k] for k in ('id', 'title', 'when', 'avoid', 'method', 'verify', 'related')}
         card.update(book=book['id'], version=book['version'], evidence=u['evidence'])
         if 'reproduction' in u:

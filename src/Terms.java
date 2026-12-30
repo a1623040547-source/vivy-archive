@@ -4,7 +4,7 @@ import java.util.*;
 
 /** Lexical signals from the published index. Never read a chapter to rank it. */
 final class Terms {
-    private final String query;
+    private String query;
     private final Set<String> matched = new HashSet<>();
     private final Map<String,Integer> scores = new LinkedHashMap<>();
 
@@ -22,10 +22,16 @@ final class Terms {
         scores.merge(id, term.length(), Integer::sum);
     }
 
+    // Only mask compounds for broad inference. Exact aliases were checked first.
+    void mask(String compound) {
+        if (query.contains(compound)) query = query.replace(compound, " ");
+    }
+
     void concept(String name) { matched.add(name); }
 
-    void pair(String id, String first, String second) {
-        if (matched.contains(first) && matched.contains(second)) scores.putIfAbsent(id, 1);
+    void match(String id, String[] concepts) {
+        for (String name : concepts) if (!matched.contains(name)) return;
+        scores.putIfAbsent(id, 1);
     }
 
     List<String> ranked() {

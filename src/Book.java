@@ -53,6 +53,8 @@ final class Book {
             JSONArray ids = terms.getJSONArray(term);
             for (int j = 0; j < ids.length(); j++) search.exact(ids.getString(j), term);
         }
+        JSONArray compounds = index.getJSONArray("compounds");
+        for (int j = 0; j < compounds.length(); j++) search.mask(compounds.getString(j));
         JSONObject concepts = index.getJSONObject("concepts");
         for (Iterator<String> i = concepts.keys(); i.hasNext();) {
             String name = i.next();
@@ -66,8 +68,10 @@ final class Book {
         }
         JSONArray matches = index.getJSONArray("matches");
         for (int j = 0; j < matches.length(); j++) {
-            JSONArray pair = matches.getJSONArray(j);
-            search.pair(pair.getString(0), pair.getString(1), pair.getString(2));
+            JSONArray group = matches.getJSONArray(j);
+            String[] names = new String[group.length() - 1];
+            for (int k = 0; k < names.length; k++) names[k] = group.getString(k + 1);
+            search.match(group.getString(0), names);
         }
         List<String> ids = search.ranked();
         JSONArray candidates = new JSONArray();
