@@ -8,7 +8,16 @@ final class Terms {
     private static final Pattern BOUNDARY = Pattern.compile(
         "[,，。.!?！？;；\\n]+|\\b(?:but|whereas|however|while)\\b|但是|但|而是|却");
     private static final Pattern NEGATION = Pattern.compile(
-        "\\b(?:no|never|not(?! only)|[a-z]+n['’]t)\\b|没有|并非|毫无|不(?!仅|但|过)");
+        "\\b(?:no|never|not(?! only)|[a-z]+n['’]t)\\b|没有?|并非|毫无|不(?!仅|但|过)");
+    // A negated knowledge predicate leaves its complement open. A second
+    // negation in that complement can still deny the symptom.
+    private static final Pattern UNCERTAINTY = Pattern.compile(
+        "\\s*(?:(?:know|understand|explain|determine|identify|tell|sure|certain|clear|clue|idea)\\b"
+        + "|(?:能|弄)?(?:知道|清楚|明白|理解|确定|了解|懂|确认|解释))");
+    // Interrogative complements can introduce an asserted event after the
+    // uncertainty predicate. They cannot erase a later denial of that event.
+    private static final Pattern QUESTION = Pattern.compile(
+        "\\b(?:why|how|what|which|whether)\\b|为何|为什么|怎么|何时|哪个|是否|是不是");
     private static final Pattern COORDINATOR = Pattern.compile("\\band\\b|而且|并且");
     private static final Pattern SPACE = Pattern.compile("[^\\p{L}\\p{N}]+");
 
@@ -23,7 +32,23 @@ final class Terms {
             if (NEGATION.matcher(part).find()) {
                 for (String conjunct : COORDINATOR.split(part)) {
                     var negation = NEGATION.matcher(conjunct);
-                    addClause(negation.find() ? conjunct.substring(0, negation.start()) : conjunct);
+                    int end = conjunct.length();
+                    while (negation.find()) {
+                        int start = negation.end();
+                        boolean uncertain = UNCERTAINTY.matcher(conjunct).region(start, end).lookingAt();
+                        var question = QUESTION.matcher(conjunct).region(start, end);
+                        // A bare determiner negates its noun (no delay). Only
+                        // a knowledge noun can introduce a question here.
+                        if ((uncertain || !negation.group().equals("no")) && question.find()
+                                && question.start() - start <= 16) {
+                            negation.region(question.end(), end);
+                            continue;
+                        }
+                        if (uncertain) continue;
+                        end = negation.start();
+                        break;
+                    }
+                    addClause(conjunct.substring(0, end));
                 }
             } else addClause(part);
         }

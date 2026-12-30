@@ -53,6 +53,14 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(rank(index, queries, self.root),
                          ['', 'decision experiment', '', 'decision experiment', '', '', 'experiment'])
 
+        queries = ["I don’t know why it's so slow to load these notes", "I don't think loading notes is slow",
+                   "不知道为什么最近刷新记录很慢", "不清楚为何打开笔记没有延迟",
+                   "I have no idea why there is no lag when loading the list", "笔记加载没变慢",
+                   "We cannot tell why the list is slow to open", "我没说打开笔记慢"]
+        self.assertEqual(rank(index, queries, self.root),
+                         ['decision experiment', '', 'decision experiment', '', '', '',
+                          'decision experiment', ''])
+
     def test_invalid_reference(self):
         self.book['units'][0]['matches'] = [['collection', 'missing']]
         with self.assertRaises(ValueError):
