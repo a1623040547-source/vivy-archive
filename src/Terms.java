@@ -32,7 +32,7 @@ final class Terms {
             if (NEGATION.matcher(part).find()) {
                 for (String conjunct : COORDINATOR.split(part)) {
                     var negation = NEGATION.matcher(conjunct);
-                    int end = conjunct.length();
+                    int begin = 0, end = conjunct.length();
                     while (negation.find()) {
                         int start = negation.end();
                         boolean uncertain = UNCERTAINTY.matcher(conjunct).region(start, end).lookingAt();
@@ -41,6 +41,11 @@ final class Terms {
                         // a knowledge noun can introduce a question here.
                         if ((uncertain || !negation.group().equals("no")) && question.find()
                                 && question.start() - start <= 16) {
+                            // Keep the question, not the denied assertion before it.
+                            if (!uncertain) {
+                                addClause(conjunct.substring(begin, negation.start()));
+                                begin = question.end();
+                            }
                             negation.region(question.end(), end);
                             continue;
                         }
@@ -48,7 +53,7 @@ final class Terms {
                         end = negation.start();
                         break;
                     }
-                    addClause(conjunct.substring(0, end));
+                    addClause(conjunct.substring(begin, end));
                 }
             } else addClause(part);
         }
