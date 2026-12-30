@@ -193,13 +193,53 @@ def screen(current, run, artifact_dir=None):
                 reasons=reasons, decision='skip' if reasons else 'independent_review')
 
 
+def profile_key(profile):
+    """Opaque selector, sensitive to every frozen dimension and shipped input."""
+    return digest(json.dumps(profile, sort_keys=True, separators=(',', ':')).encode())
+
+
+def compile_profiles(dest, reviews):
+    """Only source-reviewed, artifact-backed runs may advertise a manual method."""
+    book = json.loads((ROOT / 'books/cookbook.json').read_bytes())
+    profiles = {}
+    for folder, approved in reviews.items():
+        config = json.loads((folder / 'config.json').read_bytes())
+        profile = snapshot(config)
+        run = json.loads((folder / 'run.json').read_bytes())
+        report = screen(profile, run, folder / 'artifacts')
+        if (profile['strategy'] != METHOD or report['decision'] != 'independent_review'
+                or profile_key(report) != approved):
+            raise ValueError('Unapproved or stale evaluation')
+        profiles[profile_key(profile)] = METHOD
+    pack(book, dest)
+    for unit in book['units']:
+        payload = method_payload(unit)
+        (dest / (unit['id'] + '.method')).write_bytes(encode({
+            'status': 'found', 'strategy': METHOD, 'payload': payload.decode(),
+            'sha256': digest(payload)}))
+    (dest / 'profiles.json').write_bytes(encode(profiles))
+
+
+# Pin independently approved report digests here. Evidence stays outside APK assets.
+APPROVED = {}
+
+
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--assets':
+        compile_profiles(Path(sys.argv[2]), APPROVED)
+        sys.exit(0)
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('config', type=Path)
     cli.add_argument('run', type=Path, nargs='?')
+    cli.add_argument('--selector', action='store_true', help='print the exact package query')
     cli.add_argument('--method', metavar='ID', help='emit only the method-v1 context for one unit')
     args = cli.parse_args()
     profile = snapshot(json.loads(args.config.read_bytes()))
+    if args.selector:
+        if args.run or args.method:
+            cli.error('Use --selector with only the frozen configuration')
+        print('@profile/' + profile_key(profile))
+        sys.exit(0)
     if args.method is not None:
         if args.run or args.method not in profile.get('methods', {}):
             cli.error('Use --method with strategy method-v1, a known unit ID and no run file')

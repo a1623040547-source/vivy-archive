@@ -34,6 +34,19 @@ final class Book {
         String q = input.trim().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) return "{\"status\":\"empty_query\"}";
         if (q.length() > 512) return "{\"status\":\"query_too_long\"}";
+        if (q.startsWith("@profile")) {
+            if (q.matches("@profile/[0-9a-f]{64}")) {
+                String strategy = read("profiles.json").optString(q.substring(9));
+                if ("method-v1".equals(strategy))
+                    return limited(new JSONObject().put("status", "reviewed").put("strategy", strategy));
+            }
+            return "{\"status\":\"off\"}";
+        }
+        if (q.endsWith("/method")) {
+            String id = q.substring(0, q.length() - 7);
+            if (!titles.has(id)) return "{\"status\":\"no_match\"}";
+            return limited(read(id + ".method"));
+        }
         if (q.endsWith("/replay")) {
             String id = q.substring(0, q.length() - 7);
             if (!titles.has(id)) return "{\"status\":\"no_match\"}";

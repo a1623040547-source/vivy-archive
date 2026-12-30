@@ -10,7 +10,8 @@ public final class Probe extends Activity implements ServiceConnection {
     private final String nonce = UUID.randomUUID().toString();
     private String[] queries = {"专业知识来源","反例实验","关联索引","模型预评估","recent notes slow to open",
         "play a record","decision","provenance","experiment","representation","index","evaluation","personalization","release","",
-        "experiment/replay","decision/replay","最近五条笔记打开很慢","给列表加索引后回调次数少了，手机会更快吗"};
+        "experiment/replay","decision/replay","最近五条笔记打开很慢","给列表加索引后回调次数少了，手机会更快吗",
+        "@profile", "provenance/method", "absent/method"};
     private String[] expected = {"provenance","experiment","index","evaluation","decision","no_match"};
     private int n;
     private Messenger service;
@@ -59,6 +60,10 @@ public final class Probe extends Activity implements ServiceConnection {
             else if (n == 14) valid &= "empty_query".equals(result.getString("status"));
             else if (n == 15) valid &= result.getJSONObject("reproduction").getJSONArray("cases").length() == 2;
             else if (n == 16) valid &= "no_match".equals(result.getString("status"));
+            else if (n == 19) valid &= "off".equals(result.getString("status"));
+            else if (n == 20) valid &= "method-v1".equals(result.getString("strategy"))
+                && new JSONObject(result.getString("payload")).has("method") && !result.has("evidence");
+            else if (n == 21) valid &= "no_match".equals(result.getString("status"));
             else if (n >= 17) valid &= "experiment".equals(result.getJSONArray("units").getJSONObject(n == 17 ? 1 : 0).getString("id"));
             else valid &= queries[n].equals(result.getString("id")) && result.getJSONArray("evidence").length() > 0;
             if (n == 4) valid &= "experiment".equals(result.getJSONArray("units").getJSONObject(1).getString("id"));

@@ -32,6 +32,14 @@ For an optional smaller treatment, freeze `strategy` as `method-v1`. Run `python
 
 Run `python3 preflight.py config.json run.json` against the target checkout. The run contains the saved snapshot and a list of cases with costs, observations and optional paired artifact grades. If present, `used` must be a JSON boolean. A true value requires a valid, nonempty selection, even on negative controls. A verified loss on an observed, explicitly used but unbound selection still counts. For each used selection, store both outputs next to the run file under `artifacts/<sha256>`. Each `ref` must be the lowercase SHA-256 of a distinct, nonempty file. The check verifies content identity, while independent reviewers grade the outputs. See `tests/test_preflight.py` for the format. A changed profile, incomplete coverage, invalid selection or lack of paired gains yields `skip`. Only gains with at least one relevant selection count toward qualification. All losses count. Selection needs at least 80% precision and 50% recall with at most 10% negative errors. These are screening thresholds only. A passing run goes to independent review and never enables access.
 
+### Check an installed package
+
+Generate a selector with `python3 preflight.py config.json --selector` in the evaluated checkout. Give the caller only that query string, bound to the exact model, task family, budget, tools, benchmark and book build. Send it as Routine stdin after enabling the service. Only `status=reviewed` with `strategy=method-v1` indicates a reviewed option. Treat missing, stale or unrecognized replies as off. The caller must check its current configuration before reusing a selector. Archive cannot inspect the caller’s model.
+
+No profiles are approved yet. Independent reviewers can pin a passing report’s `profile_key(report)` under `APPROVED` in preflight.py, keyed by a local directory containing config.json, run.json and artifacts. Packaging rechecks the run and ships only opaque selector keys and strategy names. A review does not turn on automatic retrieval.
+
+For explicit reading, `provenance/method` returns the compact method. Use the decoded `payload` string as UTF-8 without reformatting and compare its SHA-256 against the frozen method reference. Reading a method is not evidence of approval.
+
 ## Development
 
 The packer compares the published source bindings and SQLite claims against `books/cookbook.review.json`. Recheck the original publications and replay the reference fixture before updating this record. The offline check cannot detect changes on a publisher’s website.

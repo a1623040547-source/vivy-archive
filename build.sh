@@ -18,7 +18,7 @@ if [[ ${1:-} == probe ]]; then
 else
     aapt2 compile --dir res -o "$out/res.zip"
     resources=("$out/res.zip")
-    python3 -c 'from pack import *; import sys; pack(json.loads(Path("books/cookbook.json").read_text()), Path(sys.argv[1]))' "$out/assets"
+    python3 preflight.py --assets "$out/assets"
 fi
 javac -encoding UTF-8 -source 17 -target 17 -cp "$sdk" -d "$out/classes" "$src"/*.java
 jar cf "$out/app.jar" -C "$out/classes" .

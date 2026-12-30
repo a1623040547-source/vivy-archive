@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from preflight import DIMENSIONS, digest, screen, snapshot
+from preflight import DIMENSIONS, compile_profiles, digest, profile_key, screen, snapshot
 
 
 class ScreeningTests(unittest.TestCase):
@@ -32,6 +32,38 @@ class ScreeningTests(unittest.TestCase):
                                  'assisted': dict(ref=self.store(b'revised'), accepted=True)})
         self.negative = dict(id='b', expected=[], observed=True, selected=[], input_tokens=8, elapsed_ms=3)
         self.run = dict(snapshot=copy.deepcopy(self.profile), cases=[self.positive, self.negative])
+
+    def test_package_profiles(self):
+        dest = self.files / 'assets'
+        compile_profiles(dest, {})
+        self.assertEqual(json.loads((dest / 'profiles.json').read_bytes()), {})
+        context = json.loads((dest / 'index.method').read_bytes())
+        config = dict(self.config, strategy='method-v1')
+        profile = snapshot(config)
+        self.assertEqual(digest(context['payload'].encode()), profile['methods']['index'])
+        self.assertEqual(context['sha256'], profile['methods']['index'])
+        self.run['snapshot'] = profile
+        self.positive['method_refs'] = [context['sha256']]
+        approval = profile_key(self.check(profile, self.run))
+        folder = self.files / 'review'
+        folder.mkdir()
+        (folder / 'artifacts').mkdir()
+        for arm in self.positive['artifacts'].values():
+            ref = arm['ref']
+            (folder / 'artifacts' / ref).write_bytes((self.files / ref).read_bytes())
+        (folder / 'config.json').write_text(json.dumps(config))
+        (folder / 'run.json').write_text(json.dumps(self.run))
+        with self.assertRaises(ValueError):
+            compile_profiles(dest, {folder: 'unreviewed'})
+        compile_profiles(dest, {folder: approval})
+        entries = json.loads((dest / 'profiles.json').read_bytes())
+        self.assertEqual(entries, {profile_key(profile): 'method-v1'})
+        for name in ('model', 'family', 'tools', 'edition', 'index', 'content', 'matcher'):
+            self.assertNotIn(profile_key({**profile, name: 'changed'}), entries)
+        self.positive['artifacts']['assisted']['accepted'] = False
+        (folder / 'run.json').write_text(json.dumps(self.run))
+        with self.assertRaises(ValueError):
+            compile_profiles(dest, {folder: profile_key(self.check(profile, self.run))})
 
     def test_same_pair_cannot_win_twice(self):
         profile = snapshot({**self.profile, 'cases': {'a': ['index'], 'b': [], 'c': ['index']}})
