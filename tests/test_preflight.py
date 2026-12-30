@@ -28,6 +28,18 @@ class ScreeningTests(unittest.TestCase):
         self.negative = dict(id='b', expected=[], observed=True, selected=[], input_tokens=8, elapsed_ms=3)
         self.run = dict(snapshot=copy.deepcopy(self.profile), cases=[self.positive, self.negative])
 
+    def test_same_pair_cannot_win_twice(self):
+        profile = snapshot({**self.profile, 'cases': {'a': ['index'], 'b': [], 'c': ['index']}})
+        extra = copy.deepcopy(self.positive)
+        extra['id'] = 'c'
+        run = dict(snapshot=profile, cases=[self.positive, self.negative, extra])
+        report = self.check(profile, run)
+        self.assertEqual(report['totals']['wins'], 1)
+        self.assertIn('invalid_artifact_pair', report['reasons'])
+        self.assertEqual(report['decision'], 'skip')
+        extra['artifacts']['assisted']['ref'] = self.store(b'another revision')
+        self.assertEqual(self.check(profile, run)['totals']['wins'], 2)
+
     def test_snapshot_changes(self):
         self.assertEqual(self.check(self.profile, self.run)['decision'], 'independent_review')
         for name in self.profile:

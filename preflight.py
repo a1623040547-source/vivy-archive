@@ -81,6 +81,7 @@ def screen(current, run, artifact_dir=None):
     if changed:
         reasons.append('profile_changed' if recorded else 'unbound_history')
     seen = {}
+    counted_pairs = set()
     units = recorded.get('units', current['units'])
     totals = dict(targets=0, hits=0, extras=0, negatives=0, negative_errors=0,
                   invalid=0, invalid_pairs=0, unobserved=0, complete=0, paired=0, wins=0, losses=0,
@@ -119,6 +120,11 @@ def screen(current, run, artifact_dir=None):
         if not verified_pair(arms, artifact_dir):
             totals['invalid_pairs'] += 1
             continue
+        pair = frozenset(arms[name]['ref'] for name in ('plain', 'assisted'))
+        if pair in counted_pairs:
+            totals['invalid_pairs'] += 1
+            continue
+        counted_pairs.add(pair)
         delta = int(arms['assisted']['accepted']) - int(arms['plain']['accepted'])
         totals['paired'] += 1
         totals['wins'] += delta > 0
