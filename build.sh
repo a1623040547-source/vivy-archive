@@ -23,7 +23,7 @@ fi
 javac -encoding UTF-8 -source 17 -target 17 -cp "$sdk" -d "$out/classes" "$src"/*.java
 jar cf "$out/app.jar" -C "$out/classes" .
 d8 --min-api 29 --lib "$sdk" --output "$out/dex" "$out/app.jar"
-aapt2 link -I "$sdk" -A "$out/assets" --version-code "${REVISION:-3}" --version-name 1.0.0 --manifest "$manifest" -o "$out/raw.apk" ${resources[@]+"${resources[@]}"}
+aapt2 link -I "$sdk" -A "$out/assets" --version-code "${REVISION:-4}" --version-name 1.0.0 --manifest "$manifest" -o "$out/raw.apk" ${resources[@]+"${resources[@]}"}
 (cd "$out/dex"; zip -q ../raw.apk classes.dex)
 zipalign 4 "$out/raw.apk" "$out/aligned.apk"
 apksigner sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --ks-key-alias androiddebugkey --out build/$name-debug.apk "$out/aligned.apk"

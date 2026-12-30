@@ -14,7 +14,7 @@ To use the service in Vivy, verify the app identity, bind the app and save the f
 {
   "description": "Find evidence and checks for authoring a professional Cookbook.",
   "prompt": "Pass a short query as stdin. Use a returned unit ID for its evidence and checks.",
-  "jni": "archive@3/cookbook"
+  "jni": "archive@4/cookbook"
 }
 ```
 

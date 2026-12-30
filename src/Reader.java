@@ -132,6 +132,9 @@ public final class Reader extends Activity {
         enable.setTextSize(16);
         enable.setTextColor(INK);
         enable.setMinHeight(dp(56));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        enable.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{RED, MUTED}));
+        enable.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{0xffdfad9c, 0xffc6ccd0}));
         ComponentName service = new ComponentName(this, Lookup.class);
         PackageManager pm = getPackageManager();
         enable.setChecked(pm.getComponentEnabledSetting(service) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
@@ -221,7 +224,8 @@ public final class Reader extends Activity {
         note.setPadding(0, dp(8), 0, dp(12));
         editor.addView(note);
         note.setHint("Where did this work or fail?");
-        note.setText(local.getString(id, ""));
+        String original = local.getString(id, "");
+        note.setText(original);
         note.setSelection(note.length());
         android.app.AlertDialog window = dialog.setView(editor)
             .setPositiveButton("Save", (d, w) -> {
@@ -241,7 +245,16 @@ public final class Reader extends Activity {
             | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         window.show();
         note.requestFocus();
-        window.getButton(DialogInterface.BUTTON_POSITIVE).setTextColor(RED);
+        Button save = window.getButton(DialogInterface.BUTTON_POSITIVE);
+        save.setEnabled(false);
+        note.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable text) {
+                String value = text.toString().trim();
+                save.setEnabled(!value.isEmpty() && !value.equals(original));
+            }
+        });
         window.getButton(DialogInterface.BUTTON_NEGATIVE).setTextColor(INK);
         window.getButton(DialogInterface.BUTTON_NEUTRAL).setTextColor(MUTED);
     }
