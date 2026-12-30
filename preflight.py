@@ -1,0 +1,122 @@
+"""Offline screening of de-identified, paired Archive evaluations. No runtime hook."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from pack import encode, pack
+
+ROOT = Path(__file__).resolve().parent
+DIMENSIONS = ('model', 'environment', 'tools', 'strategy', 'budget', 'family', 'benchmark')
+
+
+def digest(value):
+    return hashlib.sha256(value).hexdigest()
+
+
+def targets(cases, units):
+    if not isinstance(cases, dict) or not cases:
+        raise ValueError('Missing case manifest')
+    for key, labels in cases.items():
+        if (not isinstance(key, str) or not key or not isinstance(labels, list)
+                or not all(isinstance(x, str) and x in units for x in labels)
+                or len(set(labels)) != len(labels)):
+            raise ValueError('Invalid case manifest')
+    return digest(encode(sorted((k, sorted(v)) for k, v in cases.items())))
+
+
+def snapshot(config):
+    """Capture the actual shipped inputs, including index changes within one edition."""
+    if any(not isinstance(config.get(k), str) or not config[k].strip() for k in DIMENSIONS):
+        raise ValueError('Missing evaluation identity')
+    book = json.loads((ROOT / 'books/cookbook.json').read_bytes())
+    with TemporaryDirectory() as tmp:
+        pack(book, Path(tmp))
+        catalog = (Path(tmp) / 'catalog.json').read_bytes()
+    units = sorted(u['id'] for u in book['units'])
+    return {**{k: config[k] for k in DIMENSIONS}, 'schema': 1,
+            'book': book['id'], 'edition': book['version'], 'content': digest(encode(book)),
+            'index': digest(catalog), 'units': units, 'targets': targets(config.get('cases'), units),
+            'matcher': {f: digest((ROOT / 'src' / f).read_bytes())
+                        for f in ('Book.java', 'Terms.java')}}
+
+
+def screen(current, run):
+    """An eligible result still needs independent evaluation. Unknown is not failure."""
+    reasons = []
+    recorded = run.get('snapshot') or {}
+    changed = [k for k in current if recorded.get(k) != current[k]]
+    if changed:
+        reasons.append('profile_changed' if recorded else 'unbound_history')
+    seen = {}
+    units = recorded.get('units', current['units'])
+    totals = dict(targets=0, hits=0, extras=0, negatives=0, negative_errors=0,
+                  invalid=0, unobserved=0, complete=0, paired=0, wins=0, losses=0,
+                  input_tokens=0, elapsed_ms=0)
+    for row in run['cases']:
+        key = row['id']
+        if not isinstance(key, str) or not key or key in seen:
+            raise ValueError('Missing or duplicate case ID')
+        seen[key] = row['expected']
+        for metric in ('input_tokens', 'elapsed_ms'):
+            value = row[metric]
+            if type(value) is not int or value < 0:
+                raise ValueError(metric)
+            totals[metric] += value
+        expected = row['expected']
+        gold = set(expected)
+        if row.get('observed') is not True:
+            totals['unobserved'] += 1
+            continue
+        selected = row['selected']
+        invalid = (not isinstance(selected, list)
+                   or not all(isinstance(x, str) and x in units for x in selected)
+                   or len(set(selected)) != len(selected))
+        choice = set() if invalid else set(selected)
+        totals['invalid'] += invalid
+        totals['targets'] += len(gold)
+        totals['hits'] += len(choice & gold)
+        totals['extras'] += len(choice - gold)
+        totals['negatives'] += not gold
+        totals['negative_errors'] += not gold and (invalid or bool(choice))
+        totals['complete'] += bool(gold) and choice == gold
+        # A displayed candidate is not evidence that it informed an artifact.
+        if not choice or row.get('used') is not True:
+            continue
+        arms = row.get('artifacts', {})
+        if not all(isinstance(arms.get(a), dict) and arms[a].get('ref')
+                   and type(arms[a].get('accepted')) is bool for a in ('plain', 'assisted')):
+            continue
+        delta = int(arms['assisted']['accepted']) - int(arms['plain']['accepted'])
+        totals['paired'] += 1
+        totals['wins'] += delta > 0
+        totals['losses'] += delta < 0
+
+    if not seen or targets(seen, units) != current['targets']:
+        reasons.append('case_manifest_changed')
+    t = totals
+    if not t['targets'] or not t['negatives'] or t['unobserved']:
+        reasons.append('incomplete_coverage')
+    if t['invalid']:
+        reasons.append('invalid_selection')
+    if 5 * t['hits'] < 4 * (t['hits'] + t['extras']):
+        reasons.append('precision_below_80pct')
+    if 2 * t['hits'] < t['targets']:
+        reasons.append('recall_below_50pct')
+    if 10 * t['negative_errors'] > t['negatives']:
+        reasons.append('negative_errors_above_10pct')
+    if t['wins'] <= t['losses']:
+        reasons.append('no_paired_gain')
+    return dict(target=current, evidence=digest(encode(run)), changed=changed, totals=t,
+                reasons=reasons, decision='skip' if reasons else 'independent_review')
+
+
+if __name__ == '__main__':
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('config', type=Path)
+    cli.add_argument('run', type=Path, nargs='?')
+    args = cli.parse_args()
+    profile = snapshot(json.loads(args.config.read_bytes()))
+    output = screen(profile, json.loads(args.run.read_bytes())) if args.run else profile
+    print(json.dumps(output, indent=2))

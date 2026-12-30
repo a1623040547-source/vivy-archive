@@ -22,6 +22,12 @@ The provider accepts a phrase such as `recent notes slow to open` or an exact ID
 
 A substantial excerpt from a chapter title or card field can also find that chapter. This checks shared words within one field. It does not establish that the chapter applies to a new task.
 
+## Offline preflight
+
+Before evaluation, run `python3 preflight.py config.json` and keep its output as the run's `snapshot`. Specify immutable identifiers for `model`, `environment`, `tools`, `strategy`, `budget`, `family` and `benchmark`. Map opaque case IDs to expected chapter IDs in `cases`, using empty lists for negative controls. Keep prompts and personal data out of the report.
+
+Run `python3 preflight.py config.json run.json` against the target checkout. The run contains the saved snapshot and a list of cases with costs, observations and optional paired artifact grades. See `tests/test_preflight.py` for the format. A changed profile, incomplete coverage, invalid selection or lack of paired gains yields `skip`. Selection needs at least 80% precision and 50% recall with at most 10% negative errors. These are screening thresholds only. A passing run goes to independent review and never enables access.
+
 ## Development
 
 The packer compares the published source bindings and SQLite claims against `books/cookbook.review.json`. Recheck the original publications and replay the reference fixture before updating this record. The offline check cannot detect changes on a publisher’s website.
