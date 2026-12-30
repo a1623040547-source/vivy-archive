@@ -1,4 +1,5 @@
 """Compile the authoring file into a small lookup index and lazy reading units."""
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -23,6 +24,10 @@ def validate_review(book):
     unit = chapters['experiment']
     replay = unit.get('reproduction', {})
     ref = review['experiment']
+    # Bind the exact inputs and measurement procedure to the reviewed outputs.
+    canonical = json.dumps(replay, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    if hashlib.sha256(canonical.encode()).hexdigest() != ref['replaySha256']:
+        raise ValueError('experiment.reproduction requires a new reference run')
     rows, work = ref['rows'], ref['work']
     count, cost = ref['control'], ref['controlWork']
     version = ref['sqlite']

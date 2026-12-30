@@ -70,6 +70,7 @@
     }
   },
   "experiment": {
+    "replaySha256": "7673e6b945c809cfad1d11ccb0410ce5144660edf05fa686122abe8e515717ec",
     "sqlite": "3.43.2",
     "rows": [
       9907,

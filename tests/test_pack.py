@@ -76,6 +76,22 @@ class EditionTests(unittest.TestCase):
         experiment['body'] = original.replace('30,913 to 35', '30,913 to 350,000')
         self.invalid()
 
+    def test_replay_inputs_require_review(self):
+        replay = self.book['units'][2]['reproduction']
+        target, control = replay['cases']
+        for obj, key, old, new in [
+            (target, 'query', 'project=7', 'project=8'),
+            (control, 'query', 'tick=20', 'tick=21'),
+            (replay, 'seed', '10000', '1000'),
+            (replay, 'intervention', 'tick DESC', 'tick ASC'),
+            (replay, 'measure', 'callback, 1)', 'callback, 10)'),
+        ]:
+            with self.subTest(key=key, old=old):
+                original = obj[key]
+                obj[key] = original.replace(old, new)
+                self.invalid()
+                obj[key] = original
+
     def test_reviewed_bindings(self):
         links = self.book['units'][2]['evidence']
         links[0]['url'] = 'https://example.invalid/irrelevant'
