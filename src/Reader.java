@@ -34,8 +34,6 @@ public final class Reader extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         installBackHandler();
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         scroll = new ScrollView(this);
         scroll.setBackgroundColor(0xfffbf9f4);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -196,10 +194,36 @@ public final class Reader extends Activity {
     }
 
     private void edit(String id) {
-        EditText note = new EditText(this);
+        android.app.AlertDialog.Builder dialog = new android.app.AlertDialog.Builder(this);
+        LinearLayout editor = new LinearLayout(dialog.getContext());
+        editor.setOrientation(LinearLayout.VERTICAL);
+        editor.setPadding(dp(24), dp(22), dp(24), dp(4));
+        TextView title = new TextView(dialog.getContext());
+        title.setText("Private practice");
+        title.setTextColor(INK);
+        title.setTypeface(Typeface.SERIF);
+        title.setTextSize(23);
+        title.setAccessibilityHeading(true);
+        editor.addView(title);
+        TextView chapter = new TextView(dialog.getContext());
+        chapter.setText(book.titles.optString(id));
+        chapter.setTextColor(MUTED);
+        chapter.setTextSize(14);
+        chapter.setPadding(0, dp(5), 0, dp(14));
+        editor.addView(chapter);
+        EditText note = new EditText(dialog.getContext());
+        note.setTextSize(17);
+        note.setTextColor(INK);
+        note.setHintTextColor(MUTED);
+        note.setGravity(Gravity.TOP | Gravity.START);
+        note.setMinLines(3);
+        note.setMaxLines(5);
+        note.setPadding(0, dp(8), 0, dp(12));
+        editor.addView(note);
         note.setHint("Where did this work or fail?");
         note.setText(local.getString(id, ""));
-        new android.app.AlertDialog.Builder(this).setTitle("Private practice").setView(note)
+        note.setSelection(note.length());
+        android.app.AlertDialog window = dialog.setView(editor)
             .setPositiveButton("Save", (d, w) -> {
                 String value = note.getText().toString().trim();
                 if (!value.isEmpty()) {
@@ -212,6 +236,13 @@ public final class Reader extends Activity {
                 local.edit().remove(id).remove(id + ".edition").apply();
                 show(id);
                 scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
-            }).show();
+            }).create();
+        window.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        window.show();
+        note.requestFocus();
+        window.getButton(DialogInterface.BUTTON_POSITIVE).setTextColor(RED);
+        window.getButton(DialogInterface.BUTTON_NEGATIVE).setTextColor(INK);
+        window.getButton(DialogInterface.BUTTON_NEUTRAL).setTextColor(MUTED);
     }
 }

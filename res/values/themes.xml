@@ -1,0 +1,16 @@
+<resources>
+    <style name="ReaderTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#9a3925</item>
+        <item name="android:windowBackground">#fbf9f4</item>
+        <item name="android:statusBarColor">#fbf9f4</item>
+        <item name="android:navigationBarColor">#fbf9f4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:alertDialogTheme">@style/NoteTheme</item>
+    </style>
+    <style name="NoteTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#9a3925</item>
+        <item name="android:colorBackground">#fbf9f4</item>
+        <item name="android:textColorPrimary">#1b252b</item>
+    </style>
+</resources>

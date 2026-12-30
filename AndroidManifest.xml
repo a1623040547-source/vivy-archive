@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.vivy.archive">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
     <application android:label="Archive" android:allowBackup="false"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/ReaderTheme">
         <activity android:name=".Reader" android:exported="true" android:windowSoftInputMode="adjustResize">
             <meta-data android:name="app.vivy.id" android:value="archive"/>
             <intent-filter>
