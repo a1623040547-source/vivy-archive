@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,6 +11,21 @@ from pack import encode, pack
 
 ROOT = Path(__file__).resolve().parent
 DIMENSIONS = ('model', 'environment', 'tools', 'strategy', 'budget', 'family', 'benchmark')
+
+
+COSTS = ('input_tokens', 'elapsed_ms')
+METHOD = 'method-v1'
+
+
+def valid_limits(limits):
+    return (isinstance(limits, dict) and set(limits) == set(COSTS)
+            and all(type(n) is int and n > 0 for n in limits.values()))
+
+
+def method_payload(unit):
+    """Offline context only. The author's sources and example results are not task evidence."""
+    return encode(dict(when=unit['when'], method=unit['method'],
+                       scope='Use only if relevant. Support claims with task evidence.'))
 
 
 def digest(value):
@@ -36,7 +52,14 @@ def snapshot(config):
         pack(book, Path(tmp))
         catalog = (Path(tmp) / 'catalog.json').read_bytes()
     units = sorted(u['id'] for u in book['units'])
-    return {**{k: config[k] for k in DIMENSIONS}, 'schema': 1,
+    policy = {}
+    if 'limits' in config:
+        if not valid_limits(config['limits']):
+            raise ValueError('Expected positive integer input_tokens and elapsed_ms limits')
+        policy['limits'] = dict(config['limits'])
+    if config['strategy'] == METHOD:
+        policy['methods'] = {unit['id']: digest(method_payload(unit)) for unit in book['units']}
+    return {**{k: config[k] for k in DIMENSIONS}, 'schema': 1, **policy,
             'book': book['id'], 'edition': book['version'], 'content': digest(encode(book)),
             'index': digest(catalog), 'units': units, 'targets': targets(config.get('cases'), units),
             'matcher': {f: digest((ROOT / 'src' / f).read_bytes())
@@ -80,6 +103,9 @@ def screen(current, run, artifact_dir=None):
     changed = [k for k in current if recorded.get(k) != current[k]]
     if changed:
         reasons.append('profile_changed' if recorded else 'unbound_history')
+    limits = current.get('limits')
+    if recorded and (not valid_limits(limits) or not valid_limits(recorded.get('limits'))):
+        reasons.append('unbound_cost_limits')
     seen = {}
     counted_pairs = set()
     units = recorded.get('units', current['units'])
@@ -91,7 +117,7 @@ def screen(current, run, artifact_dir=None):
         if not isinstance(key, str) or not key or key in seen:
             raise ValueError('Missing or duplicate case ID')
         seen[key] = row['expected']
-        for metric in ('input_tokens', 'elapsed_ms'):
+        for metric in COSTS:
             value = row[metric]
             if type(value) is not int or value < 0:
                 raise ValueError(metric)
@@ -116,6 +142,12 @@ def screen(current, run, artifact_dir=None):
         # A displayed candidate is not evidence that it informed an artifact.
         if not choice or row.get('used') is not True:
             continue
+        if row['input_tokens'] == 0 and 'missing_input_cost' not in reasons:
+            reasons.append('missing_input_cost')
+        if current['strategy'] == METHOD:
+            refs = [current['methods'].get(name) for name in selected]
+            if (None in refs or row.get('method_refs') != refs) and 'method_context_changed' not in reasons:
+                reasons.append('method_context_changed')
         arms = row.get('artifacts', {})
         if not verified_pair(arms, artifact_dir):
             totals['invalid_pairs'] += 1
@@ -135,6 +167,8 @@ def screen(current, run, artifact_dir=None):
     if not seen or targets(seen, units) != current['targets']:
         reasons.append('case_manifest_changed')
     t = totals
+    if valid_limits(limits):
+        reasons.extend(k + '_over_budget' for k in COSTS if t[k] > limits[k])
     if not t['targets'] or not t['negatives'] or t['unobserved']:
         reasons.append('incomplete_coverage')
     if t['invalid']:
@@ -157,8 +191,18 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('config', type=Path)
     cli.add_argument('run', type=Path, nargs='?')
+    cli.add_argument('--method', metavar='ID', help='emit only the method-v1 context for one unit')
     args = cli.parse_args()
     profile = snapshot(json.loads(args.config.read_bytes()))
+    if args.method is not None:
+        if args.run or args.method not in profile.get('methods', {}):
+            cli.error('Use --method with strategy method-v1, a known unit ID and no run file')
+        units = json.loads((ROOT / 'books/cookbook.json').read_bytes())['units']
+        payload = method_payload(next(u for u in units if u['id'] == args.method))
+        if digest(payload) != profile['methods'][args.method]:
+            cli.error('Book changed while preparing context')
+        sys.stdout.buffer.write(payload)
+        sys.exit(0)
     output = profile
     if args.run:
         output = screen(profile, json.loads(args.run.read_bytes()), args.run.parent / 'artifacts')

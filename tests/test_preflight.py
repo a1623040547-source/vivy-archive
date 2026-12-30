@@ -1,4 +1,7 @@
 import copy
+import json
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -19,8 +22,10 @@ class ScreeningTests(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.files = Path(folder.name)
-        self.profile = snapshot({**dict.fromkeys(DIMENSIONS, 'fixture'),
-                                 'cases': {'a': ['index'], 'b': []}})
+        self.config = {**dict.fromkeys(DIMENSIONS, 'fixture'),
+                       'limits': {'input_tokens': 100, 'elapsed_ms': 100},
+                       'cases': {'a': ['index'], 'b': []}}
+        self.profile = snapshot(self.config)
         self.positive = dict(id='a', expected=['index'], observed=True, selected=['index'],
                              used=True, input_tokens=10, elapsed_ms=8, artifacts={
                                  'plain': dict(ref=self.store(b'original'), accepted=False),
@@ -116,7 +121,7 @@ class ScreeningTests(unittest.TestCase):
         extra = copy.deepcopy(self.positive)
         extra['id'] = 'c'
         extra['artifacts']['assisted']['ref'] = ' '
-        profile = snapshot({**dict.fromkeys(DIMENSIONS, 'fixture'),
+        profile = snapshot({**self.config,
                             'cases': {'a': ['index'], 'b': [], 'c': ['index']}})
         report = self.check(profile, dict(snapshot=profile, cases=[self.positive, self.negative, extra]))
         self.assertEqual(report['totals']['wins'], 1)
@@ -127,3 +132,54 @@ class ScreeningTests(unittest.TestCase):
         self.run['cases'].append(self.positive)
         with self.assertRaises(ValueError):
             self.check(self.profile, self.run)
+
+    def test_caps_include_controls_and_are_frozen_before_grading(self):
+        self.config['limits'].update(input_tokens=18, elapsed_ms=11)
+        profile = snapshot(self.config)
+        self.run['snapshot'] = copy.deepcopy(profile)
+        self.assertEqual(self.check(profile, self.run)['decision'], 'independent_review')
+        self.negative.update(input_tokens=9, elapsed_ms=4)
+        report = self.check(profile, self.run)
+        self.assertEqual(report['reasons'], ['input_tokens_over_budget', 'elapsed_ms_over_budget'])
+        self.assertEqual(report['decision'], 'skip')
+        self.config['limits'].update(input_tokens=50, elapsed_ms=50)
+        changed = self.check(snapshot(self.config), self.run)
+        self.assertEqual(changed['changed'], ['limits'])
+        self.assertEqual(changed['decision'], 'skip')
+
+    def test_old_reports_keep_counts_but_cannot_claim_budget_compliance(self):
+        del self.config['limits']
+        profile = snapshot(self.config)
+        self.run['snapshot'] = profile
+        report = self.check(profile, self.run)
+        self.assertEqual(report['totals']['wins'], 1)
+        self.assertEqual(report['reasons'], ['unbound_cost_limits'])
+        self.assertEqual(report['decision'], 'skip')
+
+    def test_cost_types_and_zero_used_input(self):
+        for value in [False, True, None, '12', 0, -1, 1.5]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                snapshot(dict(self.config, limits=dict(input_tokens=value, elapsed_ms=12)))
+        for limits in [{}, {'input_tokens': 20}, {'input_tokens': 1, 'elapsed_ms': 1, 'other': 2}]:
+            with self.assertRaises(ValueError):
+                snapshot(dict(self.config, limits=limits))
+        self.positive.update(input_tokens=0)
+        self.assertIn('missing_input_cost', self.check(self.profile, self.run)['reasons'])
+
+    def test_method_cli_and_context_binding(self):
+        config = dict(self.config, strategy='method-v1')
+        profile = snapshot(config)
+        path = self.files / 'config.json'
+        path.write_text(json.dumps(config))
+        command = [sys.executable, str(Path(__file__).resolve().parents[1] / 'preflight.py'),
+                   str(path), '--method']
+        data = subprocess.check_output(command + ['index'])
+        self.assertEqual(set(json.loads(data)), {'when', 'method', 'scope'})
+        self.assertEqual(digest(data), profile['methods']['index'])
+        self.assertNotEqual(subprocess.run(command + ['index/replay'], capture_output=True).returncode, 0)
+        self.run['snapshot'] = profile
+        for refs in [None, [], [profile['methods']['experiment']], [digest(data + b' extra')]]:
+            self.positive['method_refs'] = refs
+            self.assertIn('method_context_changed', self.check(profile, self.run)['reasons'])
+        self.positive['method_refs'] = [digest(data)]
+        self.assertEqual(self.check(profile, self.run)['decision'], 'independent_review')
