@@ -12,6 +12,7 @@ from pack import pack
 def rank(index, requests, classes, groups=True):
     rows = [('exact', term, key) for term, keys in index['terms'].items() for key in keys]
     if groups:
+        rows.extend(('field', key, field) for key, fields in index['fields'].items() for field in fields)
         rows.extend(('mask', word) for word in index['compounds'])
         rows.extend(('concept', alias, group) for group, aliases in index['concepts'].items()
                     for alias in aliases)
@@ -67,6 +68,13 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(rank(index, queries, self.root),
                          ['', 'decision experiment', 'experiment', '', 'decision experiment'])
 
+        fields = ('title', 'when', 'method', 'avoid', 'verify')
+        originals = [(u[name], u['id']) for u in self.book['units'] for name in fields]
+        self.assertEqual(rank(index, [text for text, _ in originals], self.root),
+                         [key for _, key in originals])
+        self.assertEqual(rank(index, ['ordered pizza', 'one decision', 'chapter two humans'],
+                              self.root), ['', '', ''])
+
     def test_invalid_reference(self):
         self.book['units'][0]['matches'] = [['collection', 'missing']]
         with self.assertRaises(ValueError):
@@ -115,6 +123,8 @@ class LookupTests(unittest.TestCase):
             if sqlite3.sqlite_version == '3.43.2':
                 self.assertEqual([before[0][n][1], after[0][n][1]], case['callbacks'])
         if sqlite3.sqlite_version == '3.43.2':
+            reviewed = json.loads(Path('books/cookbook.review.json').read_text())['experiment']
+            self.assertEqual([before[1][0][-1], after[1][0][-1]], reviewed['unstableLast'])
             self.assertNotEqual(before[1][0], after[1][0])
             self.assertLess(after[1][1], before[1][1])
         print(sqlite3.sqlite_version, 'baseline', before, 'indexed', after)

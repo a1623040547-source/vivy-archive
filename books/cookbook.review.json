@@ -1,0 +1,92 @@
+{
+  "sources": {
+    "https://www.gov.uk/service-manual/user-research/using-in-depth-interviews": {
+      "title": "GOV.UK · Using in-depth interviews",
+      "units": [
+        "decision",
+        "personalization"
+      ]
+    },
+    "https://www.sqlite.org/queryplanner.html": {
+      "title": "SQLite · Query Planning",
+      "units": [
+        "decision",
+        "provenance",
+        "experiment",
+        "representation"
+      ]
+    },
+    "https://www.w3.org/TR/prov-primer/": {
+      "title": "W3C · PROV Model Primer",
+      "units": [
+        "provenance",
+        "personalization"
+      ]
+    },
+    "https://www.sqlite.org/eqp.html": {
+      "title": "SQLite · EXPLAIN QUERY PLAN",
+      "units": [
+        "provenance",
+        "experiment",
+        "release"
+      ]
+    },
+    "https://www.sqlite.org/c3ref/progress_handler.html": {
+      "title": "SQLite · Query Progress Callbacks",
+      "units": [
+        "experiment"
+      ]
+    },
+    "https://agentskills.io/specification": {
+      "title": "Agent Skills · Progressive disclosure",
+      "units": [
+        "representation",
+        "index"
+      ]
+    },
+    "https://www.w3.org/TR/skos-primer/": {
+      "title": "W3C · SKOS Primer",
+      "units": [
+        "index"
+      ]
+    },
+    "https://www.itl.nist.gov/div898/handbook/pri/section3/pri332.htm": {
+      "title": "NIST · Randomized block designs",
+      "units": [
+        "evaluation"
+      ]
+    },
+    "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents": {
+      "title": "Anthropic · Demystifying evals for AI agents",
+      "units": [
+        "evaluation"
+      ]
+    },
+    "https://www.w3.org/TR/dwbp/": {
+      "title": "W3C · Data on the Web Best Practices",
+      "units": [
+        "release"
+      ]
+    }
+  },
+  "experiment": {
+    "sqlite": "3.43.2",
+    "rows": [
+      9907,
+      9807,
+      9707,
+      9607,
+      9507
+    ],
+    "work": [
+      30913,
+      35
+    ],
+    "control": 200,
+    "controlWork": 30213,
+    "unstableLast": [
+      9407,
+      9507
+    ]
+  }
+}

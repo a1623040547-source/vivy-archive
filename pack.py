@@ -9,6 +9,38 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
 
 
+def validate_review(book):
+    """Check the author-reviewed bindings and the independently replayed reference run."""
+    review = json.loads(Path(__file__).with_name('books').joinpath('cookbook.review.json').read_text())
+    sources = review['sources']
+    chapters = {u['id']: u for u in book['units']}
+    for key in {key for item in sources.values() for key in item['units']}:
+        expected = sorted((url, item['title']) for url, item in sources.items() if key in item['units'])
+        actual = sorted((e['url'], e['title']) for e in chapters.get(key, {}).get('evidence', []))
+        if actual != expected:
+            raise ValueError(key + '.source review required')
+
+    unit = chapters['experiment']
+    replay = unit.get('reproduction', {})
+    ref = review['experiment']
+    rows, work = ref['rows'], ref['work']
+    count, cost = ref['control'], ref['controlWork']
+    version = ref['sqlite']
+    tie = 'from {} to {}'.format(*ref['unstableLast'])
+    cases = [(case.get('expected'), case.get('callbacks')) for case in replay.get('cases', [])]
+    if (cases != [(rows, work), ([count], [cost, cost])]
+            or 'SQLite ' + version + '.' not in replay.get('environment', '')
+            or tie + ' ' not in replay.get('negative', '')):
+        raise ValueError('experiment.reproduction differs from reviewed run')
+    display = ', '.join(map(str, rows[:-1])) + ' and ' + str(rows[-1])
+    claims = [f'On SQLite {version}, A returned {display} both times.',
+              f'Progress callbacks fell from {work[0]:,} to {work[1]:,}.',
+              f'returned {count} and registered {cost:,} callbacks in each run.',
+              f'With this fixture on SQLite {version}, the fifth result changed {tie} after indexing.']
+    if any(unit['body'].count(claim) != 1 for claim in claims):
+        raise ValueError('experiment.body differs from reviewed run')
+
+
 def pack(book, dest):
     def require(test, key):
         if not test:
@@ -32,6 +64,7 @@ def pack(book, dest):
         require(name and isinstance(aliases, list) and aliases, 'concept')
         index['concepts'][name] = sorted(set(map(label, aliases)))
     files = {}
+    index['fields'] = {}
     for u in book['units']:
         key = u['id']
         require(re.fullmatch('[a-z][a-z0-9_-]{0,47}', key), key)
@@ -49,6 +82,11 @@ def pack(book, dest):
             require(target in ids and target != key, key + '.related')
             index['incoming'][target].append(key)
         index['titles'][key] = u['title']
+        # Compact word sets for finding a quoted field, never a body or a private note.
+        index['fields'][key] = [
+            ' '.join(sorted(set(label(u[name]).split())))
+            for name in ('title', 'when', 'method', 'avoid', 'verify')
+        ]
         for term in u['terms']:
             postings = index['terms'].setdefault(label(term), [])
             if key not in postings:
@@ -73,6 +111,7 @@ def pack(book, dest):
         require(len(encode(card)) < 3600, key + '.budget')
         files[key + '.card'] = encode(card)
         files[key + '.page'] = encode(u)
+    validate_review(book)
     files['catalog.json'] = encode(index)
     dest.mkdir(parents=True, exist_ok=True)
     for name, data in files.items():

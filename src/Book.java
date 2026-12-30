@@ -46,6 +46,14 @@ final class Book {
             return limited(card.put("status","found"));
         }
         Terms search = new Terms(q);
+        JSONObject fields = index.optJSONObject("fields");
+        if (fields != null) {
+            for (Iterator<String> i = fields.keys(); i.hasNext();) {
+                String id = i.next();
+                JSONArray values = fields.getJSONArray(id);
+                for (int j = 0; j < values.length(); j++) search.field(id, values.getString(j));
+            }
+        }
         JSONObject terms = index.getJSONObject("terms");
         for (Iterator<String> i = terms.keys(); i.hasNext();) {
             String term = i.next();

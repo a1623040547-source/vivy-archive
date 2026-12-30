@@ -20,7 +20,11 @@ To use the service in Vivy, verify the app identity, bind the app and save the f
 
 The provider accepts a phrase such as `recent notes slow to open` or an exact ID such as `experiment`. A phrase returns up to three lexical matches. A symptom can match across intervening words when its required concepts occur together. For example, slow access to a list requires a collection, a read operation and a delay. An ID returns one decision with limits, checks and citations. If a result includes a replay reference, pass it as the next input. For example, `experiment/replay` returns the SQLite fixture, controls and reference measurements. Reading a fixture never runs it. Check the inner status for `no_match`, `empty_query`, `query_too_long`, `over_budget` or `unavailable`. A transport receipt alone says nothing about relevance. No model or network request runs during lookup.
 
+A substantial excerpt from a chapter title or card field can also find that chapter. This checks shared words within one field. It does not establish that the chapter applies to a new task.
+
 ## Development
+
+The packer compares the published source bindings and SQLite claims against `books/cookbook.review.json`. Recheck the original publications and replay the reference fixture before updating this record. The offline check cannot detect changes on a publisher’s website.
 
 Use JDK 17+, Python 3, Android SDK 36 with Build Tools 36.0.0, and the standard local Android debug keystore. Set `ANDROID_HOME` and select an isolated Android 10+ test device with `ANDROID_SERIAL`.
 

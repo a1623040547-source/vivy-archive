@@ -53,6 +53,26 @@ class EditionTests(unittest.TestCase):
         self.unit['id'] = '../outside'
         self.invalid()
 
+    def test_reference_claims(self):
+        experiment = self.book['units'][2]
+        for value, wrong in [('30,913 to 35', '30,913 to 350,000'), ('9407', '9408'),
+                             ('30,213', '30,214'), ('9907', '9908')]:
+            with self.subTest(value=value):
+                original = experiment['body']
+                experiment['body'] = original.replace(value, wrong)
+                self.invalid()
+                experiment['body'] = original
+        experiment['reproduction']['cases'][0]['callbacks'][1] = 350000
+        experiment['body'] = original.replace('30,913 to 35', '30,913 to 350,000')
+        self.invalid()
+
+    def test_reviewed_bindings(self):
+        links = self.book['units'][2]['evidence']
+        links[0]['url'] = 'https://example.invalid/irrelevant'
+        self.invalid()
+        links[0] = self.unit['evidence'][0]
+        self.invalid()
+
     def test_incomplete_reproduction(self):
         self.unit["reproduction"] = {"environment": "unspecified"}
         self.invalid()

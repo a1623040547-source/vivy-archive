@@ -25,8 +25,15 @@ final class Terms {
     private final Map<String,BitSet> matched = new HashMap<>();
     private final Map<String,Integer> scores = new LinkedHashMap<>();
 
+    private final Set<String> excerpt = new HashSet<>();
+    private String quoted;
+    private boolean ambiguous;
+
     Terms(String text) {
-        for (String part : BOUNDARY.split(text.toLowerCase(Locale.ROOT))) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        String normalized = SPACE.matcher(lower).replaceAll(" ").trim();
+        for (String token : normalized.split(" ")) excerpt.add(" " + token + " ");
+        for (String part : BOUNDARY.split(lower)) {
             // A negation ends one inference window. A new conjunct can assert a
             // different fact. Preserve ordinary noun lists in affirmative clauses.
             if (NEGATION.matcher(part).find()) {
@@ -67,6 +74,19 @@ final class Terms {
         return term.charAt(0) < 128 && term.charAt(term.length()-1) < 128 ? " " + term + " " : term;
     }
 
+    // A substantial excerpt of one field may be quoted out of order. Do not
+    // infer a citation from a single shared word or join fragments across fields.
+    void field(String id, String words) {
+        if (excerpt.size() < 3 || ambiguous) return;
+        String field = " " + words + " ";
+        for (String token : excerpt) if (!field.contains(token)) return;
+        int count = 1;
+        for (int i = 0; i < words.length(); i++) if (words.charAt(i) == ' ') count++;
+        if (excerpt.size() * 2 < count) return;
+        if (quoted != null && !quoted.equals(id)) ambiguous = true;
+        quoted = id;
+    }
+
     void exact(String id, String term) {
         String word = needle(term);
         for (String clause : clauses) {
@@ -103,6 +123,7 @@ final class Terms {
     }
 
     List<String> ranked() {
+        if (!ambiguous && quoted != null) return Collections.singletonList(quoted);
         List<String> ids = new ArrayList<>(scores.keySet());
         ids.sort(Comparator.comparingInt((String id) -> scores.get(id)).reversed());
         return ids.subList(0, Math.min(3, ids.size()));
