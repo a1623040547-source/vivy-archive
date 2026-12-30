@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.vivy.archive">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
+    <application android:label="Archive" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".Reader" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <meta-data android:name="app.vivy.id" android:value="archive"/>
+            <intent-filter>
+                <action android:name="app.vivy.action.OPEN_V1"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".Lookup" android:enabled="false" android:exported="true"
+            android:isolatedProcess="true" android:process=":reference">
+            <meta-data android:name="app.vivy.routines" android:value="cookbook"/>
+            <intent-filter>
+                <action android:name="app.vivy.action.ROUTINE_V1"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

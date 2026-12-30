@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.vivy.probe">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
+    <queries><package android:name="dev.vivy.archive"/></queries>
+    <application android:label="Archive probe">
+        <activity android:name=".Probe" android:exported="true"/>
+    </application>
+</manifest>

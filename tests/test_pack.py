@@ -1,0 +1,54 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from pack import pack
+
+
+class EditionTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.book = json.loads(Path('books/cookbook.json').read_text())
+        self.unit = self.book['units'][0]
+
+    def test_agent_and_reader_share_evidence(self):
+        pack(self.book, self.root)
+        catalog = json.loads((self.root / 'catalog.json').read_bytes())
+        for unit in self.book['units']:
+            key = unit['id']
+            card = json.loads((self.root / (key + '.card')).read_bytes())
+            self.assertNotIn('body', card)
+            self.assertNotIn(unit['body'], str(catalog))
+            self.assertEqual(card['evidence'], unit['evidence'])
+            self.assertEqual(card['version'], self.book['version'])
+            self.assertEqual(json.loads((self.root / (key + '.page')).read_bytes()), unit)
+            for target in card['related']:
+                self.assertIn(key, catalog['incoming'][target])
+
+    def invalid(self):
+        with self.assertRaises(ValueError):
+            pack(self.book, self.root)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_duplicate(self):
+        self.book['units'].append(self.unit)
+        self.invalid()
+
+    def test_broken_reference(self):
+        self.unit['related'].append('absent')
+        self.invalid()
+
+    def test_bad_source(self):
+        self.unit['evidence'][0]['url'] = 'file:///private'
+        self.invalid()
+
+    def test_output_budget(self):
+        self.unit['method'] = 'x' * 4100
+        self.invalid()
+
+    def test_id_is_not_a_path(self):
+        self.unit['id'] = '../outside'
+        self.invalid()

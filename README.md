@@ -1,0 +1,39 @@
+# Archive
+
+Archive is an optional Android reader and reference provider for Vivy. The first edition, **How to Build a Cookbook**, follows a slow list from expert observation to a reproducible SQLite experiment. Each chapter links its sources, limits and related decisions.
+
+The book ships with the app. Readers can add a private practice note per chapter. Notes retain the edition they concern and survive compatible updates. Removing the app deletes them. Archive does not import a personal model or send notes to agents.
+
+## Read or query the book
+
+Open **Applications → Archive** in Vivy. Reading works offline. Links to sources open in a browser. **Offer this book to agents** is off by default. Turning it on exposes a public, read-only lookup service in an isolated Android process. Turning it off removes the endpoint for new requests.
+
+To use the service in Vivy, verify the app identity, bind the app and save the following project Routine as `.routine/cookbook.json`. Review it in Skill Creator. The version number must match the installed build.
+
+```json
+{
+  "description": "Find evidence and checks for authoring a professional Cookbook.",
+  "prompt": "Pass a short query as stdin. Use a returned unit ID for its evidence and checks.",
+  "jni": "archive@2/cookbook"
+}
+```
+
+The provider accepts a phrase such as `recent notes slow to open` or an exact ID such as `experiment`. A phrase returns up to three lexical matches. An ID returns one decision with limits, checks and citations. Check the inner status for `no_match`, `empty_query`, `query_too_long`, `over_budget` or `unavailable`. A transport receipt alone says nothing about relevance. No model or network request runs during lookup.
+
+## Development
+
+Use JDK 17+, Python 3, Android SDK 36 with Build Tools 36.0.0, and the standard local Android debug keystore. Set `ANDROID_HOME` and select an isolated Android 10+ test device with `ANDROID_SERIAL`.
+
+```sh
+python3 -m unittest discover -s tests
+./build.sh
+adb install -r build/Archive-debug.apk
+./build.sh probe
+adb install -r build/Probe-debug.apk
+adb shell am start -S -n dev.vivy.probe/.Probe
+adb logcat -d -s ArchiveProbe:I
+```
+
+Expect `disabled` before enabling access, `PASS all` after enabling it, and `disabled` after revocation. The probe uses Android IPC directly. It does not measure agent judgment or validate Vivy approval. Debug builds are for local testing only.
+
+[MITNC-1.0](LICENSE) applies to original work. Linked publications remain subject to their respective terms.

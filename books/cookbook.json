@@ -1,0 +1,352 @@
+{
+  "id": "cookbook",
+  "version": "1.0.0",
+  "title": "How to Build a Cookbook",
+  "summary": "Follow a slow list from an expert interview to a reproducible experiment, a searchable lesson and an independent test of its value.",
+  "units": [
+    {
+      "id": "decision",
+      "title": "The decision a chapter should change",
+      "terms": [
+        "build a cookbook",
+        "authoring",
+        "expert interview",
+        "decision boundary",
+        "编写食谱",
+        "如何建构 Cookbook",
+        "专业判断",
+        "专家访谈",
+        "选题",
+        "recent notes slow to open"
+      ],
+      "diagram": [
+        "Incident",
+        "Clue",
+        "Choice",
+        "Test"
+      ],
+      "body": "A reader opens a project and waits for the five most recent notes. A database specialist asks to see the query. A designer asks when the first note becomes visible. Both questions matter. Which answer would change what the team does next?\n\nStart with two cases that look alike. In one, the database sorts thousands of rows before it returns five. In the other, those five arrive promptly and thumbnail decoding holds up the screen. A chapter on query planning earns its place if a reader can tell when to put it down.\n\nAsk a practitioner to replay the last incident with a trace or a work sample. Pause just before the decision. What did they notice? Which alternative looked plausible? What observation would have changed their mind? Then find a second practitioner or case that challenges the answer. Keep their disagreement visible until a test can separate the explanations.\n\nThe author can now give the chapter a precise purpose. When a filtered list spends most of its time fetching ordered rows, test whether an index can supply those rows in order. If the delay begins after delivery, inspect the next stage.",
+      "when": "Turning expert practice into a teachable decision.",
+      "avoid": "A broad topic or a preference with no observable consequence.",
+      "method": "Pair similar incidents. Identify the cue, plausible alternative, action and observation that would reverse it.",
+      "verify": "A reader can choose different actions for the two cases and identify the deciding evidence.",
+      "evidence": [
+        {
+          "title": "GOV.UK · Using in-depth interviews",
+          "url": "https://www.gov.uk/service-manual/user-research/using-in-depth-interviews"
+        },
+        {
+          "title": "SQLite · Query Planning",
+          "url": "https://www.sqlite.org/queryplanner.html"
+        }
+      ],
+      "related": [
+        "provenance",
+        "experiment"
+      ]
+    },
+    {
+      "id": "provenance",
+      "title": "What each source can establish",
+      "terms": [
+        "provenance",
+        "source selection",
+        "primary sources",
+        "evidence quality",
+        "conflicting evidence",
+        "专业知识来源",
+        "证据溯源",
+        "取证",
+        "筛选",
+        "冲突"
+      ],
+      "diagram": [
+        "Claim",
+        "Source",
+        "Scope",
+        "Check"
+      ],
+      "body": "A maintainer says a new index fixed the delay. The release also changed image decoding. The interview gives us an investigation lead. It cannot isolate the cause.\n\nUse the source closest to each question. SQLite’s planner documentation explains how an index can combine filtering and ordering. A query plan shows the strategy chosen for a particular database. A measurement on the device is still needed to say how long the reader waited. Five articles repeating the maintainer’s story add no independent measurement.\n\nKeep the trail short enough to follow. Link the claim to the source section or revision, the input it used, the transformation that produced the result and the person or tool responsible. Preserve the license or permission for anything redistributed. Where publication rights are unclear, cite the source and build an original example.\n\nWhen results disagree, compare engine version, data distribution, planner statistics and query shape. If the disagreement survives that comparison, publish the narrower observation with the uncertainty intact. The next chapter supplies the original fixture for this book.",
+      "when": "Selecting evidence for a professional claim or resolving conflicting reports.",
+      "avoid": "Counting derivative reports as independent support or publishing private traces.",
+      "method": "Trace each claim to an original source, revision, inputs and author or tool. Separate mechanism, observed result and inference. Narrow unresolved claims.",
+      "verify": "A reviewer can reconstruct the derivation, check reuse rights and say what the evidence leaves unknown.",
+      "evidence": [
+        {
+          "title": "W3C · PROV Model Primer",
+          "url": "https://www.w3.org/TR/prov-primer/"
+        },
+        {
+          "title": "SQLite · Query Planning",
+          "url": "https://www.sqlite.org/queryplanner.html"
+        },
+        {
+          "title": "SQLite · EXPLAIN QUERY PLAN",
+          "url": "https://www.sqlite.org/eqp.html"
+        }
+      ],
+      "related": [
+        "decision",
+        "experiment",
+        "release"
+      ]
+    },
+    {
+      "id": "experiment",
+      "title": "A query that improved and one that did not",
+      "terms": [
+        "controlled experiment",
+        "negative control",
+        "counterexample",
+        "reproduce",
+        "sqlite",
+        "反例实验",
+        "实验设计",
+        "对照组",
+        "复现",
+        "负例",
+        "ordered limit",
+        "recent notes slow to open"
+      ],
+      "diagram": [
+        "10,000 rows",
+        "Two queries",
+        "One index",
+        "Replay"
+      ],
+      "body": "Here is a reproducible test from the preparation of this book. In Python’s sqlite3 module, open an in-memory database with cached_statements=0. Create note(id INTEGER PRIMARY KEY, project INTEGER, tick INTEGER). For each integer i from 1 through 10,000 insert (i, i % 100, i // 200). The repeated ticks make tie ordering visible.\n\nRun both queries and fetch every result. For each run, start a fresh counter with set_progress_handler(callback, 1). The callback increments the counter and returns None. Remove it immediately after fetching. Inspect EXPLAIN QUERY PLAN separately.\n\nA   SELECT id FROM note WHERE project=7 ORDER BY tick DESC, id DESC LIMIT 5\nB   SELECT count(*) FROM note WHERE tick=20\n\nRepeat both after CREATE INDEX recent ON note(project, tick DESC, id DESC). Leave the sample data and planner statistics alone.\n\nOn SQLite 3.43.2, A returned 9907, 9807, 9707, 9607 and 9507 both times. A scan and temporary sort gave way to an ordered index search. Progress callbacks fell from 30,913 to 35. B still scanned the table, returned 200 and registered 30,213 callbacks in each run.\n\nThe leading project key makes the five rows easy to find together. B asks about a tick across all projects. Its unchanged result bounds the recommendation. Callback counts approximate engine work and include instrumentation overhead. Measure elapsed time separately with the callback removed, including write cost and index size before recommending deployment.",
+      "when": "Testing whether a proposed practice causes an improvement.",
+      "avoid": "Treating fewer callbacks as a measured change in device latency or relying on exact query plan text across versions.",
+      "method": "Freeze inputs and environment. Vary one intervention. Pair the target case with a counterexample and compare outputs before cost.",
+      "verify": "Reproduce both result sets and inspect work separately. Preserve regressions, unchanged cases and engine version.",
+      "evidence": [
+        {
+          "title": "SQLite · Query Progress Callbacks",
+          "url": "https://www.sqlite.org/c3ref/progress_handler.html"
+        },
+        {
+          "title": "SQLite · EXPLAIN QUERY PLAN",
+          "url": "https://www.sqlite.org/eqp.html"
+        },
+        {
+          "title": "SQLite · Query Planning",
+          "url": "https://www.sqlite.org/queryplanner.html"
+        }
+      ],
+      "related": [
+        "decision",
+        "provenance",
+        "representation",
+        "evaluation"
+      ]
+    },
+    {
+      "id": "representation",
+      "title": "One finding for two readers",
+      "terms": [
+        "agent representation",
+        "knowledge unit",
+        "progressive disclosure",
+        "tool contract",
+        "双表示",
+        "人机双表示",
+        "知识单元",
+        "按需加载",
+        "工具契约"
+      ],
+      "diagram": [
+        "One ID",
+        "Two views",
+        "Same test"
+      ],
+      "body": "The reader of a chapter has time to follow the two queries. An agent diagnosing a delay needs the clue that distinguishes them. Give the finding a single stable identity and edit the two views together.\n\nThe human view explains why the order of keys matters and shows the counterexample. The compact view can fit in four lines.\n\nWhen   An equality filter precedes a costly ordered limit.\nAvoid   Assuming the same index helps other filter shapes.\nMethod   Compare a matching composite index on a disposable copy.\nCheck   Preserve exact IDs and tie order. Measure reads, writes and space.\n\nAttach a versioned reproduction or callable tool by reference. State what it accepts, what it changes and where it leaves evidence. A sample query can be read offline even if the tool is absent. An unavailable tool must remain visibly unavailable.\n\nGive the compact view to a second reader without the chapter. If they index the thumbnail case, the missing detail is a boundary condition. Restore that clue before adding more background.",
+      "when": "Converting a validated finding into a human chapter and a compact agent view.",
+      "avoid": "Duplicating independently edited claims or loading an entire book for one decision.",
+      "method": "Share a stable ID, scope, evidence and verification target. Put the causal explanation in prose and the deciding cue, exclusion and action in the short view.",
+      "verify": "Test both views on the same applicable and inapplicable cases. Confirm any tool reference resolves at the declared version.",
+      "evidence": [
+        {
+          "title": "Agent Skills · Progressive disclosure",
+          "url": "https://agentskills.io/specification"
+        },
+        {
+          "title": "SQLite · Query Planning",
+          "url": "https://www.sqlite.org/queryplanner.html"
+        }
+      ],
+      "related": [
+        "experiment",
+        "index",
+        "evaluation"
+      ]
+    },
+    {
+      "id": "index",
+      "title": "Finding the same lesson from different starting points",
+      "terms": [
+        "indexing",
+        "aliases",
+        "retrieval",
+        "bidirectional links",
+        "cross references",
+        "关联索引",
+        "多向关联",
+        "别名",
+        "检索",
+        "召回"
+      ],
+      "diagram": [
+        "Symptom",
+        "Unit",
+        "Evidence"
+      ],
+      "body": "A database engineer searches for “ordered limit”. A support engineer starts with “recent notes slow to open”. Both may need the same experiment. The first phrase describes a mechanism. The second can also mean a delay in rendering.\n\nKeep one entry for the experiment. Add terms drawn from observed questions, including other languages. An alias names the same thing. A symptom should lead to a short list of possible causes with their distinguishing cues. Treating the symptom as an exact synonym quietly discards useful alternatives.\n\nUse links for a different job. A reader following the experiment back to its source can check the measurement. A maintainer following incoming links from a changed source can find the recommendations that need review. State the reason for each important connection in the surrounding prose.\n\nTry a precise ID, a familiar phrase, an unfamiliar paraphrase and an unrelated request. Record missed targets, irrelevant results and bytes returned. Compare a richer retriever only on failures it could plausibly fix. Stop expanding links as soon as the next action is clear.",
+      "when": "Organizing aliases, cross-domain discovery and evidence links.",
+      "avoid": "Making ambiguous symptoms exact synonyms or expanding the whole graph.",
+      "method": "Filter enabled editions. Resolve precise IDs directly. Search aliases for candidates, check applicability and follow only the needed dependency or evidence link.",
+      "verify": "Check known terms, paraphrases, empty results, disabled books and reverse reachability. Measure recall and unwanted context.",
+      "evidence": [
+        {
+          "title": "W3C · SKOS Primer",
+          "url": "https://www.w3.org/TR/skos-primer/"
+        },
+        {
+          "title": "Agent Skills · Progressive disclosure",
+          "url": "https://agentskills.io/specification"
+        }
+      ],
+      "related": [
+        "representation",
+        "provenance",
+        "release"
+      ]
+    },
+    {
+      "id": "evaluation",
+      "title": "When the book earns its place",
+      "terms": [
+        "offline evaluation",
+        "agent evals",
+        "baseline",
+        "model profile",
+        "cost",
+        "模型预评估",
+        "离线评估",
+        "基准",
+        "干预",
+        "成本"
+      ],
+      "diagram": [
+        "Freeze",
+        "Compare",
+        "Inspect",
+        "Decide"
+      ],
+      "body": "The query experiment tells us how a database behaved. A separate trial must show whether giving this book to an agent improves its decisions.\n\nSet aside fresh tasks before editing the book. Include a slow filtered list, a list delayed by image decoding, a mixed case and a simple rename. Describe symptoms without naming the desired method. Keep variants of the same incident on one side of the development and evaluation split.\n\nRun each task in clean copies with the same model revision, tools and budget. Vary the order within each task. Compare the unassisted agent, retrieval alone and a frozen policy that can skip, offer a short clue or request an independent opinion. Repeat uncertain cases. Keep failed runs.\n\nInspect the resulting database, code and rendered screen. Check ordering, work and write cost. Ask a reviewer who cannot see the assigned condition to judge the visible result. A well argued answer with no working change fails an implementation task.\n\nReport successes and attempts by task family, misses, needless interventions, elapsed time and total input across workers. Include the cost of preparing the policy divided by expected uses. Where help adds cost without a reliable gain, leave it off. Ship the tested settings with their scope. Reconsider them offline when the model or book changes.",
+      "when": "Deciding offline whether a model benefits from a book or specialist.",
+      "avoid": "Testing on authoring examples, rewarding terminology or rerunning the benchmark during a user task.",
+      "method": "Freeze versions and compare no help, retrieval and configured assistance on paired unseen tasks. Include cases where intervention is wasteful.",
+      "verify": "Grade artifacts blind, report per-family counts and uncertainty, include all workers and amortized setup. Keep inconclusive results separate.",
+      "evidence": [
+        {
+          "title": "NIST · Randomized block designs",
+          "url": "https://www.itl.nist.gov/div898/handbook/pri/section3/pri332.htm"
+        },
+        {
+          "title": "Anthropic · Demystifying evals for AI agents",
+          "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+        }
+      ],
+      "related": [
+        "experiment",
+        "representation",
+        "personalization",
+        "release"
+      ]
+    },
+    {
+      "id": "personalization",
+      "title": "Where a reader’s experience belongs",
+      "terms": [
+        "personalization",
+        "user model",
+        "scope",
+        "feedback",
+        "attribution",
+        "personal preference",
+        "个性空间",
+        "用户模型",
+        "个性化",
+        "偏好",
+        "反馈归因"
+      ],
+      "diagram": [
+        "Outcome",
+        "Evidence",
+        "Scope"
+      ],
+      "body": "Suppose a reader says the revised list feels worse. The trace shows that it opens faster. The first visible note has also changed. One explanation is a lost tie breaker. Another is that this reader wants to return to the note they left open.\n\nCheck the ordered IDs first. A broken tie rule calls for a reproducible correction. If ordering is intact, compare reopening the last note with showing the latest five in the relevant project. A preference for one project can coexist with a different choice elsewhere.\n\nKeep the professional finding available to everyone. With permission, reference the relevant preference in the independent user model. A private practice record can connect that reference to the unit, project, outcome and date. Preserve uncertainty and honor later corrections. A new reader receives the professional edition without anyone else’s record.\n\nA skipped search result gives weak evidence. It may have been irrelevant, overlooked or never shown. Keep those cases distinct before using outcomes to revise retrieval.",
+      "when": "Deciding whether feedback changes shared advice or a private application of it.",
+      "avoid": "Generalizing one person’s preference, copying personal history into a book or treating unseen results as failures.",
+      "method": "Check objective invariants first. Scope private evidence to a permitted reference, unit, context and date. Leave ambiguous attribution unknown.",
+      "verify": "Test two readers or projects with different preferences and a later correction. Inspect the public edition for private data.",
+      "evidence": [
+        {
+          "title": "W3C · PROV Model Primer",
+          "url": "https://www.w3.org/TR/prov-primer/"
+        },
+        {
+          "title": "GOV.UK · Using in-depth interviews",
+          "url": "https://www.gov.uk/service-manual/user-research/using-in-depth-interviews"
+        }
+      ],
+      "related": [
+        "evaluation",
+        "release"
+      ]
+    },
+    {
+      "id": "release",
+      "title": "Revising a published edition",
+      "terms": [
+        "edition",
+        "maintenance",
+        "versioning",
+        "rollback",
+        "stale evidence",
+        "更新",
+        "版本管理",
+        "过期",
+        "修订",
+        "回滚",
+        "发布"
+      ],
+      "diagram": [
+        "Change",
+        "Retest",
+        "Publish",
+        "Revert"
+      ],
+      "body": "A database upgrade changes the wording of the query plan. A brittle test fails even though the same five IDs return in order and the work stays low. SQLite explicitly warns that the presentation of query plans can change. The first thing to revise is the test.\n\nFollow incoming references from the affected experiment. Rerun its counterexample and the decisions that depend on it. Keep the original measurement attached to its engine version. Correct a claim in place under a new edition when its meaning survives. Give a substantially different decision a new identity and record what supersedes the old one.\n\nBuild the reading pages, compact entries and index from the same revision. In a fresh installation, check that the examples work without private history or a research session. Switch editions together after review. Pin active tasks to their original edition until they finish, and retain a rollback copy.\n\nIf a source disappears, mark the claim for review. Preserve reproducible measurements within their original scope. Withdraw unsupported recommendations from discovery until the author can establish them again.",
+      "when": "Maintaining a professional edition after evidence, tools or dependencies change.",
+      "avoid": "Silently changing a published claim or mixing old pages with new index entries.",
+      "method": "Trace affected links, retest examples and counterexamples, version the revised views together and retain a previous edition.",
+      "verify": "Resolve every reference on a fresh install. Check updates, rollback, active-task consistency and privacy boundaries.",
+      "evidence": [
+        {
+          "title": "W3C · Data on the Web Best Practices",
+          "url": "https://www.w3.org/TR/dwbp/"
+        },
+        {
+          "title": "SQLite · EXPLAIN QUERY PLAN",
+          "url": "https://www.sqlite.org/eqp.html"
+        }
+      ],
+      "related": [
+        "provenance",
+        "index",
+        "evaluation"
+      ]
+    }
+  ]
+}
