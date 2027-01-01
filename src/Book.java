@@ -10,14 +10,24 @@ final class Book {
     final JSONObject index;
     final JSONObject titles;
     private final AssetManager assets;
+    private final JSONObject edition;
+
+    Book(JSONObject edition) throws Exception {
+        this.assets = null;
+        this.edition = edition;
+        index = read("catalog.json");
+        titles = index.getJSONObject("titles");
+    }
 
     Book(AssetManager assets) throws Exception {
         this.assets = assets;
+        edition = null;
         index = read("catalog.json");
         titles = index.getJSONObject("titles");
     }
 
     private JSONObject read(String file) throws Exception {
+        if (edition != null) return edition.getJSONObject(file);
         try (InputStream in = assets.open(file); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] bytes = new byte[2048];
             for (int n; (n = in.read(bytes)) != -1;) out.write(bytes, 0, n);

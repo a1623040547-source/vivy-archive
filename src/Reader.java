@@ -18,6 +18,9 @@ public final class Reader extends Activity {
     private static final int INK = 0xff1b252b, MUTED = 0xff515c64, RED = 0xff9a3925;
     private Book book;
     private final ReadingTrail trail = new ReadingTrail();
+    private final Map<String, Book> library = new LinkedHashMap<>();
+    private int libraryTop;
+    private int volume;
     private LinearLayout page;
     private ScrollView scroll;
     private SharedPreferences local;
@@ -50,10 +53,36 @@ public final class Reader extends Activity {
         page.setPadding(dp(24), dp(18), dp(24), dp(48));
         scroll.addView(page);
         setContentView(scroll);
-        local = getSharedPreferences("practice", MODE_PRIVATE);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(bars, bars);
+        }
         try {
-            book = new Book(getAssets());
+            addBook(new Book(getAssets()));
+            String[] files = getAssets().list("cookbooks");
+            if (files != null) for (String file : files) {
+                if (!file.endsWith(".gz")) continue;
+                try (java.io.InputStream in = new java.util.zip.GZIPInputStream(
+                        getAssets().open("cookbooks/" + file));
+                     java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream()) {
+                    byte[] chunk = new byte[8192];
+                    for (int n; (n = in.read(chunk)) > 0;) {
+                        if (bytes.size() + n > 1048576) throw new java.io.IOException();
+                        bytes.write(chunk, 0, n);
+                    }
+                    addBook(new Book(new JSONObject(bytes.toString("UTF-8"))));
+                } catch (Exception unavailable) {
+                    android.util.Log.w("Archive", "Skipped invalid bundled edition");
+                }
+            }
             if (state != null) {
+                libraryTop = state.getInt("libraryTop");
+                String key = state.getString("bookId", "cookbook");
+                if (library.containsKey(key)) openBook(key);
+            }
+            if (book != null && state.getString("edition", book.index.optString("version"))
+                    .equals(book.index.optString("version"))) {
                 accessPage = state.getBoolean("accessPage");
                 if (state.containsKey("chapters")) {
                     trail.restore(state.getInt("atIndex"), state.getStringArrayList("chapters"),
@@ -73,8 +102,42 @@ public final class Reader extends Activity {
         }
     }
 
+    private void addBook(Book entry) throws Exception {
+        String key = entry.index.getString("id");
+        if (!key.matches("[a-z][a-z0-9_-]{0,63}") || entry.titles.length() == 0
+                || entry.index.getString("title").trim().isEmpty()
+                || entry.index.getString("version").isEmpty()) return;
+        library.putIfAbsent(key, entry);
+    }
+
+    private void openBook(String key) {
+        book = library.get(key);
+        volume = new ArrayList<>(library.keySet()).indexOf(key) + 1;
+        local = getSharedPreferences("practice" + ("cookbook".equals(key) ? "" : "." + key), MODE_PRIVATE);
+        trail.contents();
+        trail.remember(0);
+    }
+
+    private String bookmark() {
+        return "position." + book.index.optString("version") + "." + trail.chapter();
+    }
+
+    private void rememberChapter() {
+        if (book != null && trail.chapter() != null && restorePosition == null)
+            local.edit().putInt(bookmark(), scroll.getScrollY()).apply();
+    }
+
+    @Override protected void onPause() {
+        rememberChapter();
+        super.onPause();
+    }
+
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putInt("libraryTop", book == null && restorePosition == null ? scroll.getScrollY() : libraryTop);
+        state.putString("bookId", book == null ? "" : book.index.optString("id"));
+        if (book == null) return;
+        state.putString("edition", book.index.optString("version"));
         if (!accessPage && restorePosition == null) trail.remember(scroll.getScrollY());
         state.putBoolean("accessPage", accessPage);
         state.putInt("atIndex", trail.indexTop());
@@ -88,8 +151,10 @@ public final class Reader extends Activity {
     }
 
     private void returnToPrevious() {
+        rememberChapter();
         if (accessPage) accessPage = false;
-        else trail.back();
+        else if (trail.chapter() != null) trail.back();
+        else book = null;
         render(false);
     }
 
@@ -128,20 +193,27 @@ public final class Reader extends Activity {
 
     private void show(String id) {
         accessPage = false;
+        rememberChapter();
         if (id == null) trail.contents();
-        else trail.open(id, scroll.getScrollY());
+        else {
+            trail.open(id, scroll.getScrollY());
+            trail.remember(local.getInt(bookmark(), 0));
+        }
         render(false);
     }
 
     private void render(boolean atNote) {
         String id = trail.chapter();
-        if (handlingBack != (accessPage || id != null)) {
-            handlingBack = accessPage || id != null;
+        if (handlingBack != (book != null)) {
+            handlingBack = book != null;
             if (backHandler != null) backHandler.run();
         }
         page.removeAllViews();
         try {
-            if (accessPage) access();
+            page.setTag(book == null ? "archive-reader/library" :
+                id == null ? "archive-reader/book" : "archive-reader/chapter");
+            if (book == null) library();
+            else if (accessPage) access();
             else if (id == null) contents();
             else chapter(id);
         } catch (Exception e) {
@@ -153,7 +225,7 @@ public final class Reader extends Activity {
         restorePosition = () -> {
             scroll.getViewTreeObserver().removeOnPreDrawListener(restorePosition);
             restorePosition = null;
-            scroll.scrollTo(0, accessPage ? 0 : atNote ? page.getHeight() : trail.top());
+            scroll.scrollTo(0, book == null ? libraryTop : accessPage ? 0 : atNote ? page.getHeight() : trail.top());
             return true;
         };
         observer.addOnPreDrawListener(restorePosition);
@@ -173,7 +245,7 @@ public final class Reader extends Activity {
         LinearLayout marks = new LinearLayout(this);
         marks.addView(imprint, new LinearLayout.LayoutParams(0, -2, 1));
         TextView volume = new TextView(this);
-        volume.setText("VOL. 01");
+        volume.setText(String.format(Locale.ROOT, "VOL. %02d", this.volume));
         volume.setTextSize(12);
         volume.setLetterSpacing(0.12f);
         volume.setTextColor(0xfffffaf2);
@@ -230,11 +302,36 @@ public final class Reader extends Activity {
         return item;
     }
 
-    private void contents() throws Exception {
+    private void library() throws Exception {
         TextView heading = line("Archive", 22, INK);
         heading.setTypeface(Typeface.SERIF, Typeface.BOLD);
         heading.setGravity(Gravity.CENTER);
         heading.setPadding(0, 0, 0, dp(18));
+        line("Cookbooks", 24, INK).setAccessibilityHeading(true);
+        rule();
+        for (Map.Entry<String, Book> entry : library.entrySet()) {
+            Book item = entry.getValue();
+            String title = item.index.getString("title");
+            android.text.SpannableString label = new android.text.SpannableString(title + "\nEdition "
+                + item.index.getString("version") + "   ·   " + item.titles.length() + " chapters");
+            label.setSpan(new android.text.style.TypefaceSpan("serif"), 0, title.length(), 0);
+            label.setSpan(new android.text.style.RelativeSizeSpan(1.5f), 0, title.length(), 0);
+            label.setSpan(new android.text.style.ForegroundColorSpan(MUTED), title.length(), label.length(), 0);
+            TextView row = destination(label, () -> {
+                libraryTop = scroll.getScrollY();
+                openBook(entry.getKey());
+                render(false);
+            });
+            row.setTextSize(14);
+            android.graphics.drawable.ColorDrawable spine = new android.graphics.drawable.ColorDrawable(RED);
+            spine.setBounds(0, 0, dp(4), dp(48));
+            row.setCompoundDrawablesRelative(spine, null, row.getCompoundDrawablesRelative()[2], null);
+        }
+    }
+
+    private void contents() throws Exception {
+        link("‹   Archive", this::returnToPrevious);
+        ((LinearLayout.LayoutParams) page.getChildAt(1).getLayoutParams()).bottomMargin = dp(16);
         cover();
         line(book.index.getString("summary"), 16, INK).setPadding(0, dp(14), 0, dp(8));
         line("Edition " + book.index.getString("version") + "   ·   " +
@@ -254,6 +351,7 @@ public final class Reader extends Activity {
             row.setSpan(new android.text.style.LeadingMarginSpan.Standard(0, offset), 0, row.length(), 0);
             item.setText(row);
         }
+        if (!"cookbook".equals(book.index.optString("id"))) return;
         line("Access", 24, INK).setPadding(0, dp(24), 0, dp(12));
         rule();
         destination("Offer this book to agents · " + (offered() ? "On" : "Off"), () -> {
