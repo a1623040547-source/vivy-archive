@@ -36,6 +36,7 @@ public final class EditionProbe extends ContextWrapper {
         check(active.lookup(key).getString("status").equals("edition_changed"));
         check("stale_reference".equals(ArchiveReview.record(host,key,"helpful",4)));
         check(ArchiveReview.candidates(host).getJSONObject(0).getString("reference").equals(key));
+        System.out.println(ArchiveReview.candidates(host).toString());
         check("cleared".equals(ArchiveReview.record(host,"@clear","clear",5)));
         check(ArchiveReview.candidates(host).length()==0);
         check("edition_changed".equals(ArchiveEdition.rollback(host,v)));
