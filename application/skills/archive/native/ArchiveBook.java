@@ -12,7 +12,11 @@ final class ArchiveBook {
     private final JSONObject assets;
 
     ArchiveBook(Context context) throws Exception {
-        this.assets = ArchiveEdition.load(context);
+        this(ArchiveEdition.load(context));
+    }
+
+    ArchiveBook(JSONObject edition) throws Exception {
+        this.assets = edition;
         index = read("catalog.json");
         titles = index.getJSONObject("titles");
     }

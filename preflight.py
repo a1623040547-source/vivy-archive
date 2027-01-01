@@ -65,7 +65,7 @@ def snapshot(config):
             'matcher': {f: digest((ROOT / 'src' / f).read_bytes())
                         for f in ('Book.java', 'Terms.java')},
             'embedded': {f: digest((ROOT / 'application/skills/archive/native' / f).read_bytes())
-                         for f in ('ArchiveBook.java', 'ArchiveTerms.java')}}
+                         for f in ('ArchiveBook.java', 'ArchiveTerms.java', 'ArchiveCatalog.java')}}
 
 
 def verified_pair(arms, directory):

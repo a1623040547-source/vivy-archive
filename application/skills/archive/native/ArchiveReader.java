@@ -370,12 +370,14 @@ public final class ArchiveReader extends Activity {
             .setPositiveButton("Save", (d, w) -> {
                 String value = note.getText().toString().trim();
                 if (!value.isEmpty()) {
-                    local.edit().putString(id, value).putString(id + ".edition", book.index.optString("version")).apply();
+                    local.edit().putString(id, value).putString(id + ".edition", book.index.optString("version"))
+                        .putString(id + ".book", book.index.optString("id"))
+                        .putLong(id + ".saved", System.currentTimeMillis()).apply();
                     render(true);
                 }
             }).setNegativeButton("Cancel", null)
             .setNeutralButton(local.contains(id) ? "Remove" : null, (d, w) -> {
-                local.edit().remove(id).remove(id + ".edition").apply();
+                local.edit().remove(id).remove(id + ".edition").remove(id + ".book").remove(id + ".saved").apply();
                 render(true);
             }).create();
         window.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE

@@ -56,6 +56,35 @@ final class ArchiveEdition {
         return v;
     }
 
+    private static AtomicFile previous(Context context, long target) {
+        return new AtomicFile(new File(context.getNoBackupFilesDir(), "archive.cookbook.previous."+target));
+    }
+
+    private static byte[] currentBytes(Context context) throws Exception {
+        byte[] seed=Base64.getDecoder().decode(ArchiveSeed.DATA);
+        long minimum=version(decode(seed));
+        try (InputStream in=file(context).openRead()) {
+            byte[] local=read(in,256*1024);
+            if (version(decode(local))>minimum) return local;
+        } catch(Exception unavailable) { /* Fall back to the bundled edition. */ }
+        return seed;
+    }
+
+    static synchronized String rollback(Context context, String expected) throws Exception {
+        JSONObject active=load(context);
+        if (!expected.equals(active.getJSONObject("catalog.json").getString("version"))) return "edition_changed";
+        byte[] bytes;
+        try (InputStream in=previous(context,version(active)).openRead()) { bytes=read(in,256*1024); } catch(FileNotFoundException missing) { return "unavailable"; }
+        JSONObject prior=decode(bytes);
+        long v=version(prior);
+        if(v>=version(active) || v<version(decode(Base64.getDecoder().decode(ArchiveSeed.DATA))))
+            return "unavailable";
+        write(file(context),bytes);
+        if(version(load(context))!=v) throw new IOException("Edition restore failed");
+        previous(context,version(active)).delete();
+        return "restored";
+    }
+
     static synchronized JSONObject load(Context context) throws Exception {
         JSONObject seed=decode(Base64.getDecoder().decode(ArchiveSeed.DATA));
         try (InputStream in=file(context).openRead()) {
@@ -65,7 +94,7 @@ final class ArchiveEdition {
         return seed;
     }
 
-    static String refresh(Context context) throws Exception {
+    static String refresh(Context context, java.util.function.BooleanSupplier active) throws Exception {
         HttpsURLConnection connection=(HttpsURLConnection)new URL(SOURCE).openConnection();
         connection.setConnectTimeout(8000);
         connection.setReadTimeout(10000);
@@ -74,24 +103,44 @@ final class ArchiveEdition {
         try {
             if(connection.getResponseCode()!=200) throw new IOException("Unavailable edition");
             try(InputStream in=connection.getInputStream()) {
-                return accept(context,read(in,256*1024));
+                byte[] bytes=read(in,256*1024);
+            synchronized(ArchiveEdition.class) {
+                if(!active.getAsBoolean()) throw new IOException("Inactive task");
+                return accept(context,bytes);
+            }
             }
         } finally { connection.disconnect(); }
     }
 
     static synchronized String accept(Context context,byte[] bytes) throws Exception {
         JSONObject latest=decode(bytes);
-        JSONObject current=load(context);
+        byte[] before=currentBytes(context);
+        JSONObject current=decode(before);
         if(version(latest)<=version(current)) return "current";
         java.util.Iterator<String> ids=current.getJSONObject("catalog.json").getJSONObject("titles").keys();
         while(ids.hasNext()) if(!latest.getJSONObject("catalog.json").getJSONObject("titles").has(ids.next()))
             throw new IOException("Chapter migration required");
-        AtomicFile target=file(context);
+        AtomicFile backup=previous(context,version(latest));
+        write(backup,before);
+        try(InputStream in=backup.openRead()) {
+            if(!java.util.Arrays.equals(before,read(in,256*1024))) throw new IOException("Backup failed");
+        }
+        try {
+            write(file(context),bytes);
+            if(version(load(context))!=version(latest)) throw new IOException("Edition update failed");
+        } catch (Exception error) {
+            if(version(load(context))==version(current)) backup.delete();
+            throw error;
+        }
+        previous(context,version(current)).delete();
+        return "updated";
+    }
+
+    private static void write(AtomicFile target, byte[] bytes) throws IOException {
         FileOutputStream out=target.startWrite();
         try {
             out.write(bytes);
             target.finishWrite(out);
         } catch(IOException error) { target.failWrite(out); throw error; }
-        return "updated";
     }
 }

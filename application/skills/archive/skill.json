@@ -17,11 +17,13 @@
   },
   "actions": [
     "lookup",
-    "refresh_book"
+    "refresh_book",
+    "restore_book",
+    "review_chapter"
   ],
   "actionSpecs": {
     "lookup": {
-      "description": "Search public chapters by topic or read a chapter card by ID when enabled.",
+      "description": "Enabled books: @catalog, @search/topic, @book/bookId/version/chapterId[/method]. A plain topic or ID uses the first book.",
       "effect": "read",
       "fields": [
         "query"
@@ -39,6 +41,32 @@
       "fields": [],
       "outputs": {
         "edition": "id"
+      }
+    },
+    "restore_book": {
+      "description": "Restore the previous offline Cookbook after confirmation. Supply the current edition from @catalog.",
+      "effect": "localWrite",
+      "fields": [
+        "version"
+      ],
+      "required": [
+        "version"
+      ],
+      "outputs": {
+        "edition": "id"
+      }
+    },
+    "review_chapter": {
+      "description": "Only on request, let the reader rate @book/bookId/version/chapterId locally or clear all ratings with @clear.",
+      "effect": "localWrite",
+      "fields": [
+        "query"
+      ],
+      "required": [
+        "query"
+      ],
+      "outputs": {
+        "data": "data"
       }
     }
   },
