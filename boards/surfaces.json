@@ -1,6 +1,6 @@
 {
   "archive-reader": {
-    "sha256": "161fe6b91f1279108e8a6ae6fd89d0fe48fbed3f0b1daca6e972007db220faae",
+    "sha256": "5862f3df1767a89f271b63fa64c5723d401ce7116632bbda87675fc17a34c70f",
     "targets": [
       "library",
       "book",
