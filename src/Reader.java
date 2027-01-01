@@ -3,6 +3,9 @@ package dev.vivy.archive;
 import android.app.Activity;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
@@ -107,7 +110,7 @@ public final class Reader extends Activity {
         page.addView(v, -1, dp(1));
     }
 
-    private void link(CharSequence text, Runnable action) {
+    private TextView link(CharSequence text, Runnable action) {
         TextView v = line("", 16, INK);
         v.setText(text);
         v.setMinHeight(dp(54));
@@ -117,6 +120,7 @@ public final class Reader extends Activity {
         v.setBackgroundResource(value.resourceId);
         v.setOnClickListener(x -> action.run());
         rule();
+        return v;
     }
 
     private void show(String id) {
@@ -150,16 +154,76 @@ public final class Reader extends Activity {
         observer.addOnPreDrawListener(restorePosition);
     }
 
-    private float lineWidth(String text) {
-        TextView view = new TextView(this);
-        view.setTextSize(16);
-        return view.getPaint().measureText(text);
+    private void cover() throws JSONException {
+        LinearLayout jacket = new LinearLayout(this);
+        jacket.setOrientation(LinearLayout.VERTICAL);
+        jacket.setBackgroundColor(RED);
+        jacket.setPadding(dp(22), dp(20), dp(22), dp(22));
+        page.addView(jacket);
+        TextView imprint = new TextView(this);
+        imprint.setText("ARCHIVE     /     VOL. 01");
+        imprint.setTextColor(0xfffffaf2);
+        imprint.setTextSize(12);
+        imprint.setLetterSpacing(0.12f);
+        jacket.addView(imprint);
+        jacket.addView(new View(this) {
+            final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Path leaves = new Path();
+
+            @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+                ink.setStyle(Paint.Style.STROKE);
+                ink.setColor(0xfffff8ec);
+                ink.setStrokeWidth(dp(1));
+                leaves.reset();
+                for (int n = 0; n < 8; n++) {
+                    float edge = dp(21 + 8 * n);
+                    leaves.moveTo(0, edge);
+                    leaves.quadTo(w * .25f, dp(6 * n), w / 2f, dp(83));
+                    leaves.quadTo(w * .75f, dp(6 * n), w, edge);
+                }
+            }
+
+            @Override protected void onDraw(Canvas canvas) {
+                canvas.drawPath(leaves, ink);
+            }
+        }, -1, dp(102));
+        TextView title = new TextView(this);
+        title.setText(book.index.getString("title"));
+        title.setTextColor(0xfffffaf2);
+        title.setTypeface(Typeface.SERIF);
+        title.setLetterSpacing(-0.035f);
+        title.setTextSize(34);
+        title.setAccessibilityHeading(true);
+        jacket.addView(title);
     }
 
     private void contents() throws Exception {
-        line("ARCHIVE     /     VOL. 01     /     " + book.index.getString("version"), 13, RED);
-        line(book.index.getString("title"), 35, INK);
-        line(book.index.getString("summary"), 16, MUTED);
+        TextView heading = line("Archive", 22, INK);
+        heading.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(0, 0, 0, dp(18));
+        cover();
+        line(book.index.getString("summary"), 16, INK).setPadding(0, dp(14), 0, dp(8));
+        line("Edition " + book.index.getString("version") + "   ·   " +
+            book.titles.length() + " chapters", 13, MUTED);
+        line("Contents", 24, INK).setPadding(0, dp(24), 0, dp(12));
+        rule();
+        int i = 0;
+        for (Iterator<String> keys = book.titles.keys(); keys.hasNext();) {
+            String id = keys.next();
+            android.text.SpannableString row = new android.text.SpannableString(
+                String.format(Locale.ROOT, "%02d    %s", ++i, book.titles.getString(id)));
+            row.setSpan(new android.text.style.ForegroundColorSpan(RED), 0, 2, 0);
+            row.setSpan(new android.text.style.TypefaceSpan("serif"), 0, 2, 0);
+            row.setSpan(new android.text.style.StyleSpan(Typeface.ITALIC), 0, 2, 0);
+            TextView item = link("", () -> show(id));
+            item.setPadding(0, dp(14), 0, dp(14));
+            int offset = Math.round(android.text.Layout.getDesiredWidth(row, 0, 6, item.getPaint()));
+            row.setSpan(new android.text.style.LeadingMarginSpan.Standard(0, offset), 0, row.length(), 0);
+            item.setText(row);
+        }
+        line("Access", 24, INK).setPadding(0, dp(24), 0, dp(12));
+        rule();
         Switch enable = new Switch(this);
         enable.setText("Offer this book to agents");
         enable.setTextSize(16);
@@ -176,17 +240,6 @@ public final class Reader extends Activity {
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP));
         page.addView(enable);
         line("Only published material is shared. Practice notes stay on this device.", 14, MUTED);
-        line("\nCONTENTS", 13, RED);
-        rule();
-        int i = 0;
-        for (Iterator<String> keys = book.titles.keys(); keys.hasNext();) {
-            String id = keys.next();
-            android.text.SpannableString row = new android.text.SpannableString(
-                String.format(Locale.ROOT, "%02d     %s", ++i, book.titles.getString(id)));
-            int offset = Math.round(lineWidth(row.subSequence(0, 7).toString()));
-            row.setSpan(new android.text.style.LeadingMarginSpan.Standard(0, offset), 0, row.length(), 0);
-            link(row, () -> show(id));
-        }
     }
 
     private void chapter(String id) throws Exception {
