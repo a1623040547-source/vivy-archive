@@ -285,7 +285,7 @@ public final class ArchiveReader extends Activity {
         TextView detail = line(accessDescription(enable.isChecked()), 16, INK);
         line("Practice notes stay on this device.", 14, MUTED);
         enable.setOnCheckedChangeListener((v, checked) -> {
-            local.edit().putBoolean("offer",checked).apply();
+            local.edit().putBoolean("offer",checked).putLong("offerRevision",local.getLong("offerRevision",0L)+1).apply();
             detail.setText(accessDescription(checked));
         });
     }

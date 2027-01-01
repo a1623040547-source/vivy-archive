@@ -78,14 +78,27 @@ internal class ArchiveModule : SkillModule, SkillPages {
         val query = request.optString("query").trim()
         if (request.optString("action") != "lookup" || query.length !in 1..512) return guide.fail("invalid_query")
         val settings = host.getSharedPreferences("archive.practice", 0)
-        fun enabled() = settings.getBoolean("offer", false)
+        val consent=settings.getLong("offerRevision",0L)
+        val edition=ArchiveEdition.generation
+        fun enabled() = settings.getBoolean("offer", false) && settings.getLong("offerRevision",0L)==consent &&
+            edition==ArchiveEdition.generation
+        val practice=query.startsWith("@practice/")
+        if(practice && !query.matches(Regex("@practice/[a-z][a-z0-9_-]{0,63}/[0-9.]{5,17}/[a-z][a-z0-9_-]{0,63}")))
+            return guide.fail("invalid_reference")
+        val key=if(practice) "@book/"+query.substringAfter('/')+"/method" else query
         if (!enabled()) return guide.fail("disabled")
         host.io.execute {
-            val result = runCatching { ArchiveCatalog(ArchiveBook(host)).lookup(query) }.getOrNull()
+            val result = runCatching { ArchiveCatalog(ArchiveBook(host)).lookup(key) }.getOrNull()
             host.runOnUiThread {
                 if (!enabled()) guide.fail("disabled")
                 else if (result == null) guide.fail("unavailable")
-                else guide.finish(JSONObject().put("ok",true).put("data",result))
+                else if(practice && result.optString("status")=="found") {
+                    guide.readingOnce(query.substringAfter('/'),::enabled) { ref ->
+                        if(ref!=null)result.put("presentation",JSONObject().put("role",ref.role)
+                            .put("revision",ref.revision).put("format",ref.format).put("purpose","reading"))
+                        guide.finish(JSONObject().put("ok",true).put("data",result))
+                    }
+                } else guide.finish(JSONObject().put("ok",true).put("data",result))
             }
         }
     }

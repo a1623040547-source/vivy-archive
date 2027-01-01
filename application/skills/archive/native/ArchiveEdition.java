@@ -70,6 +70,8 @@ final class ArchiveEdition {
         return seed;
     }
 
+    static volatile long generation;
+
     static synchronized String rollback(Context context, String expected) throws Exception {
         JSONObject active=load(context);
         if (!expected.equals(active.getJSONObject("catalog.json").getString("version"))) return "edition_changed";
@@ -79,6 +81,7 @@ final class ArchiveEdition {
         long v=version(prior);
         if(v>=version(active) || v<version(decode(Base64.getDecoder().decode(ArchiveSeed.DATA))))
             return "unavailable";
+        generation++;
         write(file(context),bytes);
         if(version(load(context))!=v) throw new IOException("Edition restore failed");
         previous(context,version(active)).delete();
@@ -126,6 +129,7 @@ final class ArchiveEdition {
             if(!java.util.Arrays.equals(before,read(in,256*1024))) throw new IOException("Backup failed");
         }
         try {
+            generation++;
             write(file(context),bytes);
             if(version(load(context))!=version(latest)) throw new IOException("Edition update failed");
         } catch (Exception error) {

@@ -23,7 +23,7 @@
   ],
   "actionSpecs": {
     "lookup": {
-      "description": "Enabled books: @catalog, @search/topic, @book/bookId/version/chapterId[/method]. A plain topic or ID uses the first book.",
+      "description": "Enabled books: @catalog, @search/topic, @book/bookId/version/chapterId[/method]. For a reader-requested layout in main chat, @practice/bookId/version/chapterId asks once for a source.",
       "effect": "read",
       "fields": [
         "query"
@@ -70,7 +70,7 @@
       }
     }
   },
-  "agentGuide": "Only public book material is available. Private notes are never returned.",
+  "agentGuide": "Public material by default. Private notes are never returned.",
   "requires": [
     "network.https",
     "storage.private"
