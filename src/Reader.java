@@ -21,7 +21,7 @@ public final class Reader extends Activity {
     private LinearLayout page;
     private ScrollView scroll;
     private SharedPreferences local;
-    private boolean handlingBack;
+    private boolean handlingBack, accessPage;
     private ViewTreeObserver.OnPreDrawListener restorePosition;
     private Runnable backHandler;
 
@@ -54,6 +54,7 @@ public final class Reader extends Activity {
         try {
             book = new Book(getAssets());
             if (state != null) {
+                accessPage = state.getBoolean("accessPage");
                 if (state.containsKey("chapters")) {
                     trail.restore(state.getInt("atIndex"), state.getStringArrayList("chapters"),
                         state.getIntegerArrayList("offsets"), book.titles::has);
@@ -74,7 +75,8 @@ public final class Reader extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        if (restorePosition == null) trail.remember(scroll.getScrollY());
+        if (!accessPage && restorePosition == null) trail.remember(scroll.getScrollY());
+        state.putBoolean("accessPage", accessPage);
         state.putInt("atIndex", trail.indexTop());
         state.putStringArrayList("chapters", trail.chapters());
         state.putIntegerArrayList("offsets", trail.offsets());
@@ -86,7 +88,8 @@ public final class Reader extends Activity {
     }
 
     private void returnToPrevious() {
-        trail.back();
+        if (accessPage) accessPage = false;
+        else trail.back();
         render(false);
     }
 
@@ -124,6 +127,7 @@ public final class Reader extends Activity {
     }
 
     private void show(String id) {
+        accessPage = false;
         if (id == null) trail.contents();
         else trail.open(id, scroll.getScrollY());
         render(false);
@@ -131,13 +135,14 @@ public final class Reader extends Activity {
 
     private void render(boolean atNote) {
         String id = trail.chapter();
-        if (handlingBack != (id != null)) {
-            handlingBack = id != null;
+        if (handlingBack != (accessPage || id != null)) {
+            handlingBack = accessPage || id != null;
             if (backHandler != null) backHandler.run();
         }
         page.removeAllViews();
         try {
-            if (id == null) contents();
+            if (accessPage) access();
+            else if (id == null) contents();
             else chapter(id);
         } catch (Exception e) {
             line("This section is unavailable.", 17, INK);
@@ -148,7 +153,7 @@ public final class Reader extends Activity {
         restorePosition = () -> {
             scroll.getViewTreeObserver().removeOnPreDrawListener(restorePosition);
             restorePosition = null;
-            scroll.scrollTo(0, atNote ? page.getHeight() : trail.top());
+            scroll.scrollTo(0, accessPage ? 0 : atNote ? page.getHeight() : trail.top());
             return true;
         };
         observer.addOnPreDrawListener(restorePosition);
@@ -161,11 +166,19 @@ public final class Reader extends Activity {
         jacket.setPadding(dp(22), dp(20), dp(22), dp(22));
         page.addView(jacket);
         TextView imprint = new TextView(this);
-        imprint.setText("ARCHIVE     /     VOL. 01");
+        imprint.setText("ARCHIVE");
         imprint.setTextColor(0xfffffaf2);
         imprint.setTextSize(12);
         imprint.setLetterSpacing(0.12f);
-        jacket.addView(imprint);
+        LinearLayout marks = new LinearLayout(this);
+        marks.addView(imprint, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView volume = new TextView(this);
+        volume.setText("VOL. 01");
+        volume.setTextSize(12);
+        volume.setLetterSpacing(0.12f);
+        volume.setTextColor(0xfffffaf2);
+        marks.addView(volume);
+        jacket.addView(marks);
         jacket.addView(new View(this) {
             final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
             final Path leaves = new Path();
@@ -193,8 +206,28 @@ public final class Reader extends Activity {
         title.setTypeface(Typeface.SERIF);
         title.setLetterSpacing(-0.035f);
         title.setTextSize(34);
+        title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
         title.setAccessibilityHeading(true);
         jacket.addView(title);
+    }
+
+    private TextView destination(CharSequence label, Runnable action) {
+        TextView item = link(label, action);
+        item.setPadding(0, dp(14), 0, dp(14));
+        android.graphics.drawable.ShapeDrawable arrow = new android.graphics.drawable.ShapeDrawable(
+            new android.graphics.drawable.shapes.Shape() {
+                @Override public void draw(Canvas canvas, Paint paint) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(2));
+                    paint.setColor(MUTED);
+                    canvas.drawLine(dp(4), dp(3), dp(9), dp(8), paint);
+                    canvas.drawLine(dp(9), dp(8), dp(4), dp(13), paint);
+                }
+            });
+        arrow.setBounds(0, 0, dp(12), dp(16));
+        item.setCompoundDrawablePadding(dp(12));
+        item.setCompoundDrawablesRelative(null, null, arrow, null);
+        return item;
     }
 
     private void contents() throws Exception {
@@ -216,13 +249,29 @@ public final class Reader extends Activity {
             row.setSpan(new android.text.style.ForegroundColorSpan(RED), 0, 2, 0);
             row.setSpan(new android.text.style.TypefaceSpan("serif"), 0, 2, 0);
             row.setSpan(new android.text.style.StyleSpan(Typeface.ITALIC), 0, 2, 0);
-            TextView item = link("", () -> show(id));
-            item.setPadding(0, dp(14), 0, dp(14));
+            TextView item = destination("", () -> show(id));
             int offset = Math.round(android.text.Layout.getDesiredWidth(row, 0, 6, item.getPaint()));
             row.setSpan(new android.text.style.LeadingMarginSpan.Standard(0, offset), 0, row.length(), 0);
             item.setText(row);
         }
         line("Access", 24, INK).setPadding(0, dp(24), 0, dp(12));
+        rule();
+        destination("Offer this book to agents · " + (offered() ? "On" : "Off"), () -> {
+            trail.remember(scroll.getScrollY());
+            accessPage = true;
+            render(false);
+        });
+    }
+
+    private boolean offered() {
+        return getPackageManager().getComponentEnabledSetting(new ComponentName(this, Lookup.class))
+            == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+    }
+
+    private void access() throws JSONException {
+        link("‹   Contents", this::returnToPrevious);
+        line("READ-ONLY LOOKUP", 13, RED).setPadding(0, dp(24), 0, dp(8));
+        line(book.index.getString("title"), 31, INK).setAccessibilityHeading(true);
         rule();
         Switch enable = new Switch(this);
         enable.setText("Offer this book to agents");
@@ -234,12 +283,21 @@ public final class Reader extends Activity {
         enable.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{0xffdfad9c, 0xffc6ccd0}));
         ComponentName service = new ComponentName(this, Lookup.class);
         PackageManager pm = getPackageManager();
-        enable.setChecked(pm.getComponentEnabledSetting(service) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
-        enable.setOnCheckedChangeListener((v, checked) ->
-            pm.setComponentEnabledSetting(service, checked ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP));
+        enable.setChecked(offered());
         page.addView(enable);
-        line("Only published material is shared. Practice notes stay on this device.", 14, MUTED);
+        rule();
+        TextView detail = line(accessDescription(enable.isChecked()), 16, INK);
+        line("Practice notes stay on this device.", 14, MUTED);
+        enable.setOnCheckedChangeListener((v, checked) -> {
+            pm.setComponentEnabledSetting(service, checked ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            detail.setText(accessDescription(checked));
+        });
+    }
+
+    private String accessDescription(boolean enabled) {
+        return enabled ? "Agents can look up public chapters. Turn this off to stop new requests."
+            : "Reading works offline. Turn this on to let agents look up public chapters.";
     }
 
     private void chapter(String id) throws Exception {
