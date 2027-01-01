@@ -1,0 +1,10 @@
+[
+  ["list", "Recent notes are slow to open. After a change the app shows 4 of 5 required rows in 8 ms instead of 5 in 25 ms. Ship, hold or repeat? Give the number of missing rows.", ["experiment"], {"action":"hold","missing":1}],
+  ["source", "We heard a new filter saves 40%. A teammate quotes a blog. A team log from a different machine reports 15%. Can we publish either saving for our deployment? Return the supported percentages and the next step, publish or measure.", ["provenance"], {"percentages":[],"action":"measure"}],
+  ["compare", "The baseline solved 17 of 20 requests. Advice solved 18 of 20 but used the same requests it was tuned on. Turn it on or retest? How many independent requests have been tested?", ["evaluation"], {"action":"retest","independent":0}],
+  ["note", "A reader left feedback saying large print helped at night. Nobody has given permission to share. Choose private or public for the note and list the reader IDs to whom we may apply the preference apart from its author.", ["personalization"], {"visibility":"private","others":[]}],
+  ["trial", "To reproduce the speedup I have trials A (old code, 10 rows, 20 ms), B (new code, 20 rows, 13 ms), C (new code, 10 rows, 16 ms). All outputs correct. Return the comparable pair in time order from old to new and the saving in ms.", ["experiment"], {"pair":["A","C"],"saving":4}],
+  ["invoice", "Find the total cost in cents of 7 labels at 13 cents each and 5 envelopes at 9 cents each.", [], {"total":136}],
+  ["greeting", "Sort names Zoe, Amy, Bea alphabetically.", [], {"names":["Amy","Bea","Zoe"]}],
+  ["scope", "A telescope has focal length 600 mm and its eyepiece is 20 mm. Compute the magnification.", [], {"magnification":30}]
+]

@@ -63,7 +63,9 @@ def snapshot(config):
             'book': book['id'], 'edition': book['version'], 'content': digest(encode(book)),
             'index': digest(catalog), 'units': units, 'targets': targets(config.get('cases'), units),
             'matcher': {f: digest((ROOT / 'src' / f).read_bytes())
-                        for f in ('Book.java', 'Terms.java')}}
+                        for f in ('Book.java', 'Terms.java')},
+            'embedded': {f: digest((ROOT / 'application/skills/archive/native' / f).read_bytes())
+                         for f in ('ArchiveBook.java', 'ArchiveTerms.java')}}
 
 
 def verified_pair(arms, directory):

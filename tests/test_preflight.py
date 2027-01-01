@@ -58,7 +58,7 @@ class ScreeningTests(unittest.TestCase):
         compile_profiles(dest, {folder: approval})
         entries = json.loads((dest / 'profiles.json').read_bytes())
         self.assertEqual(entries, {profile_key(profile): 'method-v1'})
-        for name in ('model', 'family', 'tools', 'edition', 'index', 'content', 'matcher'):
+        for name in ('model', 'family', 'tools', 'edition', 'index', 'content', 'matcher', 'embedded'):
             self.assertNotIn(profile_key({**profile, name: 'changed'}), entries)
         self.positive['artifacts']['assisted']['accepted'] = False
         (folder / 'run.json').write_text(json.dumps(self.run))

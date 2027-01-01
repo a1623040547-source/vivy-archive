@@ -9,7 +9,7 @@ from pathlib import Path
 from pack import pack
 
 
-def rank(index, requests, classes, groups=True):
+def rank(index, requests, classes, groups=True, entry='dev.vivy.archive.Rank'):
     rows = [('exact', term, key) for term, keys in index['terms'].items() for key in keys]
     if groups:
         rows.extend(('field', key, field) for key, fields in index['fields'].items() for field in fields)
@@ -18,7 +18,7 @@ def rank(index, requests, classes, groups=True):
                     for alias in aliases)
         rows.extend(('match', *group) for group in index['matches'])
     rows.extend(('query', q) for q in requests)
-    return subprocess.check_output(['java', '-cp', classes, 'dev.vivy.archive.Rank'],
+    return subprocess.check_output(['java', '-cp', classes, entry],
         input=''.join('\t'.join(row) + '\n' for row in rows), encoding='utf-8').splitlines()
 
 
