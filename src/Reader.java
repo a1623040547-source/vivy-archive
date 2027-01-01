@@ -328,13 +328,9 @@ public final class Reader extends Activity {
     private void arrange(LinearLayout shelf, int available) {
         if (available <= 0 || shelf.getParent() != page) return;
         shelf.removeAllViews();
-        int gap = dp(20);
-        float scale = getResources().getConfiguration().fontScale;
-        int columns = Math.max(1, Math.min(library.size(),
-            (available + gap) / (dp(Math.round(138 * Math.max(1f, scale))) + gap)));
-        int width = Math.min(dp(240), (available + gap) / columns - gap);
-        if (library.size() == 1) width = Math.min(width,
-            Math.max(Math.round(.68f * available), dp(Math.round(176 * scale))));
+        final int columns = 3;
+        int gap = Math.min(dp(12), available / 10);
+        int width = Math.min(dp(204), (available - 2 * gap) / columns);
         int n = 0;
         LinearLayout row = null;
         for (String key : library.keySet()) {
@@ -343,7 +339,7 @@ public final class Reader extends Activity {
                 LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(
                     columns * (width + gap) - gap, -2);
                 line.gravity = Gravity.CENTER_HORIZONTAL;
-                if (n > 0) line.topMargin = dp(32);
+                if (n > 0) line.topMargin = dp(24);
                 shelf.addView(row, line);
             }
             LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(width, -2);
@@ -374,7 +370,7 @@ public final class Reader extends Activity {
         TextView number = new TextView(this);
         number.setText(String.format(Locale.ROOT, "VOL. %02d", index + 1));
         number.setTextColor(0xfffff8ec);
-        number.setTextSize(11);
+        number.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Math.min(dp(11), width * .10f));
         number.setLetterSpacing(.11f);
         number.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         view.addView(number);
@@ -397,7 +393,7 @@ public final class Reader extends Activity {
             }
             @Override protected void onDraw(Canvas canvas) { canvas.drawPath(fan, paint); }
         };
-        view.addView(leaves, new LinearLayout.LayoutParams(-1, width / 2, 1));
+        view.addView(leaves, new LinearLayout.LayoutParams(-1, width / 3, 1));
         TextView title = new TextView(this);
         title.setText(name);
         title.setTextColor(0xfffff8ec);
@@ -407,7 +403,7 @@ public final class Reader extends Activity {
         title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Math.min(width * .145f,
             android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
-                library.size() == 1 ? 30 : 23, getResources().getDisplayMetrics())));
+                23, getResources().getDisplayMetrics())));
         view.addView(title);
         return view;
     }

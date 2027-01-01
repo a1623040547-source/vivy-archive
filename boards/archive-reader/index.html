@@ -2,12 +2,13 @@
 <style>
 *{box-sizing:border-box}body{background:white;color:#1b252b;margin:0;font:1rem/1.46 system-ui}main{max-width:680px;margin:auto;padding:18px 24px 54px}
 h1{margin:0 0 32px;font:bold 1.375rem Georgia,serif;text-align:center}h2{font:1.6rem/1.18 Georgia,serif;margin:24px 0 12px}
-a{color:inherit;text-decoration:none;display:block}nav{display:grid;gap:32px 20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(138px,8.6rem)),1fr))}
-nav a{container-type:inline-size;width:100%;max-width:218px;justify-self:center}nav a:only-child{width:min(100%,max(68%,11rem));max-width:240px}
+a{color:inherit;text-decoration:none;display:block}nav{display:grid;gap:24px 12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+nav a{container-type:inline-size;width:100%;min-width:0}
+nav header{gap:4cqi}nav aside{font-size:min(.69rem,10cqi)}
 header{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:1em;background:var(--ink);color:#fff8ec;padding:9%;box-shadow:inset 3px 0 5px #38000020,0 2px 2px #0002,0 7px 14px #0001;aspect-ratio:2/3}
 header:before{content:'';position:absolute;left:4%;inset-block:0;width:1px;background:#ffffff30}
 aside{font:.65rem system-ui;letter-spacing:.11em}strong{font:normal min(1.48rem,15cqi)/1.08 Georgia,serif;letter-spacing:-.03em;text-wrap:balance;overflow-wrap:anywhere}
-nav a:only-child strong{font-size:min(1.9rem,15cqi)}svg{width:100%;height:auto}small{color:#57616a;display:block;margin:12px 0}article{max-width:430px;margin:auto}article header{aspect-ratio:auto;padding:20px;gap:16px;box-shadow:none}article strong{font-size:2.12rem}
+svg{width:100%;height:auto}small{color:#57616a;display:block;margin:12px 0}article{max-width:430px;margin:auto}article header{aspect-ratio:auto;padding:20px;gap:16px;box-shadow:none}article strong{font-size:2.12rem}
 section a,.back{border-bottom:1px solid #ddd;min-height:48px;padding:14px 0}.back{margin-bottom:16px}p{white-space:pre-line}a:active{opacity:.82}a:focus-visible{outline:3px solid #456b80;outline-offset:6px}
 </style>
 <main id="page"></main><script>
