@@ -56,6 +56,8 @@ public final class EditionProbe extends ContextWrapper {
         check(new ArchiveCatalog().lookup("@catalog").getJSONArray("books").length()==0);
         check(both.lookup("@search/zzzz000").getString("status").equals("no_match"));
         check(both.lookup(key+"ZZZ").getString("status").equals("no_match"));
+        check("recorded".equals(ArchiveReview.record(host,"@book/cookbook/"+v+"/evaluation","irrelevant",10)));
+        System.out.println("review="+ArchiveReview.candidates(host).toString());
         System.out.println("PASS version pin, rollback, stale action, scoped lookup and missing knowledge");
     }
 }
