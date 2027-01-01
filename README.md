@@ -6,7 +6,7 @@ The book ships with the app. Readers can add a private practice note per chapter
 
 ## Read or query the book
 
-Open **Applications → Archive** in Vivy. Reading works offline. Links to sources open in a browser. **Offer this book to agents** is off by default. Turning it on exposes a public, read-only lookup service in an isolated Android process. Turning it off removes the endpoint for new requests.
+Install the [signed reader](https://github.com/a1623040547-source/vivy-archive/releases/latest) from **Applications → Archive** or GitHub. Android 10 or later is required. Debug builds have a different signing identity. Preserve their notes before switching. Reading works offline. Links to sources open in a browser. **Offer this book to agents** is off by default. Turning it on exposes a public, read-only lookup service in an isolated Android process. Turning it off removes the endpoint for new requests.
 
 To use the service in Vivy, verify the app identity, bind the app and save the following project Routine as `.routine/cookbook.json`. Review it in Skill Creator. The version number must match the installed build.
 
@@ -14,7 +14,7 @@ To use the service in Vivy, verify the app identity, bind the app and save the f
 {
   "description": "Find evidence and checks for authoring a professional Cookbook.",
   "prompt": "Pass a short query as stdin. Use a returned unit ID for its evidence and checks.",
-  "jni": "archive@5/cookbook"
+  "jni": "archive@11/cookbook"
 }
 ```
 
@@ -59,3 +59,5 @@ adb logcat -d -s ArchiveProbe:I
 Expect `disabled` before enabling access, `PASS all` after enabling it, and `disabled` after revocation. The probe uses Android IPC directly. It does not measure agent judgment or validate Vivy approval. Debug builds are for local testing only.
 
 [MITNC-1.0](LICENSE) applies to original work. Linked publications remain subject to their respective terms.
+
+For a release, set `REVISION`, `ARCHIVE_KEYSTORE` and `ARCHIVE_STORE_PASS_FILE` outside the repository and run `./build.sh release`. Review the signed APK and copy `build/skill.json` to `application/skills/archive/skill.json` before tagging. Publish only the matching APK.
