@@ -93,9 +93,7 @@ internal class ArchiveModule : SkillModule, SkillPages {
                 if (!enabled()) guide.fail("disabled")
                 else if (result == null) guide.fail("unavailable")
                 else if(practice && result.optString("status")=="found") {
-                    guide.readingOnce(query.substringAfter('/'),::enabled) { ref ->
-                        if(ref!=null)result.put("presentation",JSONObject().put("role",ref.role)
-                            .put("revision",ref.revision).put("format",ref.format).put("purpose","reading"))
+                    guide.readingOnce(query.substringAfter('/'),::enabled) {
                         guide.finish(JSONObject().put("ok",true).put("data",result))
                     }
                 } else guide.finish(JSONObject().put("ok",true).put("data",result))
