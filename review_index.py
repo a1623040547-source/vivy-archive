@@ -3,7 +3,21 @@ import json
 import math
 import sys
 from pathlib import Path
+from offline_index import Index
 from preflight import digest
+
+
+def verify_selection(version, cases, rows):
+    book = json.loads(Path('books/cookbook.json').read_bytes())
+    units = {u['id']: u for u in book['units']}
+    units.update(json.loads(Path('tests/lab.json').read_bytes()))
+    examples = json.loads(Path('tests/author_examples.json').read_bytes())
+    index = Index(units, units, examples)
+    if index.version != version:
+        raise ValueError('Index version mismatch')
+    for (key, query, _, _), row in zip(cases, rows):
+        if row['arms']['candidate']['ids'] != index.select(query):
+            raise ValueError('Selection mismatch: '+key)
 
 
 def check(held, folder):
@@ -21,6 +35,7 @@ def check(held, folder):
     logs = load('synthetic.json')
     if not rows or len(rows)!=len(cases) or len(logs)!=len(rows):
         raise ValueError('Incomplete coverage')
+    verify_selection(manifest['index'], cases, rows)
     totals = {}
     calls = tokens = elapsed = fields = 0
     for row,(key,_,gold,answer) in zip(rows,cases):

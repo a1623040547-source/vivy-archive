@@ -4,9 +4,27 @@ from pathlib import Path
 
 from offline_index import Index, SyntheticReview
 from preflight import digest
+from review_index import verify_selection
 
 
 class ReviewTest(unittest.TestCase):
+    def test_replay_requires_current_index_and_selection(self):
+        units = {u['id']:u for u in json.loads(Path('books/cookbook.json').read_bytes())['units']}
+        units.update(json.loads(Path('tests/lab.json').read_bytes()))
+        examples = json.loads(Path('tests/author_examples.json').read_bytes())
+        first, second = list(units)[:2]
+        cases = [('case', first, [first], {})]
+        candidate = {'ids': [first]}
+        rows = [{'arms': {'candidate': candidate}}]
+        version = Index(units, units, examples).version
+        verify_selection(version, cases, rows)
+        units[first]['method'] += ' revised'
+        with self.assertRaisesRegex(ValueError, 'Index version'):
+            verify_selection(Index(units, units, examples).version, cases, rows)
+        candidate['ids'] = [second]
+        with self.assertRaisesRegex(ValueError, 'Selection mismatch'):
+            verify_selection(version, cases, rows)
+
     def test_author_review_and_revocation(self):
         units = {u['id']:u for u in json.loads(Path('books/cookbook.json').read_bytes())['units']}
         units.update(json.loads(Path('tests/lab.json').read_bytes()))
