@@ -1,9 +1,50 @@
 {
-  "schema": 2, "hostApi": 1, "runtime": "compiled", "nativeEntry": "ArchiveModule",
-  "id": "archive", "placement": "applications", "name": "Archive", "version": "1.0.0",
-  "icon": "icon.svg", "description": "Read professional books offline and keep private notes.",
-  "ui": {"home":"archive","pages":["archive"]},
-  "actions": ["lookup"],
-  "actionSpecs": {"lookup":{"description":"Search public chapters by topic or read a chapter card by ID when enabled.", "effect":"read", "fields":["query"],"required":["query"],"outputs":{"data":"data"}}},
-  "agentGuide":"Only public book material is available. Private notes are never returned."
+  "schema": 2,
+  "hostApi": 1,
+  "runtime": "compiled",
+  "nativeEntry": "ArchiveModule",
+  "id": "archive",
+  "placement": "applications",
+  "name": "Archive",
+  "version": "1.0.0",
+  "icon": "icon.svg",
+  "description": "Read professional books offline and keep private notes.",
+  "ui": {
+    "home": "archive",
+    "pages": [
+      "archive"
+    ]
+  },
+  "actions": [
+    "lookup",
+    "refresh_book"
+  ],
+  "actionSpecs": {
+    "lookup": {
+      "description": "Search public chapters by topic or read a chapter card by ID when enabled.",
+      "effect": "read",
+      "fields": [
+        "query"
+      ],
+      "required": [
+        "query"
+      ],
+      "outputs": {
+        "data": "data"
+      }
+    },
+    "refresh_book": {
+      "description": "Check the official Archive repository for a newer offline book. No notes are sent.",
+      "effect": "localWrite",
+      "fields": [],
+      "outputs": {
+        "edition": "id"
+      }
+    }
+  },
+  "agentGuide": "Only public book material is available. Private notes are never returned.",
+  "requires": [
+    "network.https",
+    "storage.private"
+  ]
 }
