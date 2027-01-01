@@ -42,7 +42,7 @@ public final class Reader extends Activity {
         super.onCreate(state);
         installBackHandler();
         scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xfffbf9f4);
+        scroll.setBackgroundColor(0xffffffff);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -306,27 +306,109 @@ public final class Reader extends Activity {
         TextView heading = line("Archive", 22, INK);
         heading.setTypeface(Typeface.SERIF, Typeface.BOLD);
         heading.setGravity(Gravity.CENTER);
-        heading.setPadding(0, 0, 0, dp(18));
-        line("Cookbooks", 24, INK).setAccessibilityHeading(true);
-        rule();
-        for (Map.Entry<String, Book> entry : library.entrySet()) {
-            Book item = entry.getValue();
-            String title = item.index.getString("title");
-            android.text.SpannableString label = new android.text.SpannableString(title + "\nEdition "
-                + item.index.getString("version") + "   ·   " + item.titles.length() + " chapters");
-            label.setSpan(new android.text.style.TypefaceSpan("serif"), 0, title.length(), 0);
-            label.setSpan(new android.text.style.RelativeSizeSpan(1.5f), 0, title.length(), 0);
-            label.setSpan(new android.text.style.ForegroundColorSpan(MUTED), title.length(), label.length(), 0);
-            TextView row = destination(label, () -> {
-                libraryTop = scroll.getScrollY();
-                openBook(entry.getKey());
-                render(false);
-            });
-            row.setTextSize(14);
-            android.graphics.drawable.ColorDrawable spine = new android.graphics.drawable.ColorDrawable(RED);
-            spine.setBounds(0, 0, dp(4), dp(48));
-            row.setCompoundDrawablesRelative(spine, null, row.getCompoundDrawablesRelative()[2], null);
+        heading.setAccessibilityHeading(true);
+        heading.setPadding(0, 0, 0, dp(32));
+        LinearLayout shelf = new LinearLayout(this) {
+            int lastWidth;
+            @Override protected void onMeasure(int w, int h) {
+                int width = MeasureSpec.getSize(w);
+                if (width > 0 && lastWidth != width) {
+                    lastWidth = width;
+                    arrange(this, width);
+                }
+                super.onMeasure(w, h);
+            }
+        };
+        shelf.setOrientation(LinearLayout.VERTICAL);
+        page.addView(shelf, -1, -2);
+    }
+
+    private void arrange(LinearLayout shelf, int available) {
+        if (available <= 0 || shelf.getParent() != page) return;
+        shelf.removeAllViews();
+        int gap = dp(20);
+        float scale = getResources().getConfiguration().fontScale;
+        int columns = Math.max(1, Math.min(library.size(),
+            (available + gap) / (dp(Math.round(138 * Math.max(1f, scale))) + gap)));
+        int width = Math.min(dp(240), (available + gap) / columns - gap);
+        if (library.size() == 1) width = Math.min(width,
+            Math.max(Math.round(.68f * available), dp(Math.round(176 * scale))));
+        int n = 0;
+        LinearLayout row = null;
+        for (String key : library.keySet()) {
+            if (n % columns == 0) {
+                row = new LinearLayout(this);
+                LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(
+                    columns * (width + gap) - gap, -2);
+                line.gravity = Gravity.CENTER_HORIZONTAL;
+                if (n > 0) line.topMargin = dp(32);
+                shelf.addView(row, line);
+            }
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(width, -2);
+            if (n % columns != 0) cell.setMarginStart(gap);
+            row.addView(jacket(key, n++, width), cell);
         }
+    }
+
+    private View jacket(String key, int index, int width) {
+        String name = library.get(key).index.optString("title");
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setContentDescription(name);
+        view.setFocusable(true);
+        view.setMinimumHeight(width * 3 / 2);
+        view.setElevation(dp(3));
+        int pad = Math.round(width * .09f);
+        view.setPadding(pad, pad, pad, pad);
+        int[] palette = {RED, 0xff264f53, 0xff594366, 0xff344965};
+        view.setBackgroundColor(palette[index % palette.length]);
+        android.util.TypedValue ripple = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+        view.setForeground(getDrawable(ripple.resourceId));
+        view.setOnClickListener(v -> {
+            libraryTop = scroll.getScrollY();
+            openBook(key);
+            render(false);
+        });
+        TextView number = new TextView(this);
+        number.setText(String.format(Locale.ROOT, "VOL. %02d", index + 1));
+        number.setTextColor(0xfffff8ec);
+        number.setTextSize(11);
+        number.setLetterSpacing(.11f);
+        number.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        view.addView(number);
+        View leaves = new View(this) {
+            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Path fan = new Path();
+            @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setColor(0xfffff8ec);
+                paint.setStrokeWidth(w / 175f);
+                float unit = w / 260f, top = (h - 104 * unit) / 2;
+                fan.reset();
+                for (int i = 0; i < 8; i++) {
+                    float edge = top + (18 + i * 10) * unit;
+                    float crest = top + (-10 + i * 9) * unit;
+                    fan.moveTo(0, edge);
+                    fan.quadTo(w * .25f, crest, w / 2f, top + 100 * unit);
+                    fan.quadTo(w * .75f, crest, w, edge);
+                }
+            }
+            @Override protected void onDraw(Canvas canvas) { canvas.drawPath(fan, paint); }
+        };
+        view.addView(leaves, new LinearLayout.LayoutParams(-1, width / 2, 1));
+        TextView title = new TextView(this);
+        title.setText(name);
+        title.setTextColor(0xfffff8ec);
+        title.setTypeface(Typeface.SERIF);
+        title.setLetterSpacing(-.035f);
+        title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Math.min(width * .145f,
+            android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                library.size() == 1 ? 30 : 23, getResources().getDisplayMetrics())));
+        view.addView(title);
+        return view;
     }
 
     private void contents() throws Exception {
