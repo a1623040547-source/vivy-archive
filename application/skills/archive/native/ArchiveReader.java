@@ -1,0 +1,398 @@
+package app.vivy.android;
+
+import android.app.Activity;
+import android.content.*;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.util.*;
+
+public final class ArchiveReader extends Activity {
+    private static final int INK = 0xff1b252b, MUTED = 0xff515c64, RED = 0xff9a3925;
+    private ArchiveBook book;
+    private final ArchiveReadingTrail trail = new ArchiveReadingTrail();
+    private LinearLayout page;
+    private ScrollView scroll;
+    private SharedPreferences local;
+    private boolean handlingBack, accessPage;
+    private ViewTreeObserver.OnPreDrawListener restorePosition;
+    private Runnable backHandler;
+
+    private void installBackHandler() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        android.window.OnBackInvokedCallback callback = this::returnToPrevious;
+        backHandler = () -> {
+            if (!handlingBack) getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(callback);
+            else getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+        };
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        installBackHandler();
+        scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xfffbf9f4);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(24), dp(18), dp(24), dp(48));
+        scroll.addView(page);
+        setContentView(scroll);
+        local = getSharedPreferences("archive.practice", MODE_PRIVATE);
+        try {
+            book = new ArchiveBook(this);
+            if (state != null) {
+                accessPage = state.getBoolean("accessPage");
+                if (state.containsKey("chapters")) {
+                    trail.restore(state.getInt("atIndex"), state.getStringArrayList("chapters"),
+                        state.getIntegerArrayList("offsets"), book.titles::has);
+                } else {
+                    String id = state.getString("current");
+                    if (id == null) trail.remember(state.getInt("top"));
+                    else if (book.titles.has(id)) {
+                        trail.open(id, state.getInt("atIndex"));
+                        trail.remember(state.getInt("top"));
+                    } else trail.remember(state.getInt("atIndex"));
+                }
+            }
+            render(false);
+        } catch (Exception e) {
+            line("This edition could not be opened.", 19, INK);
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (!accessPage && restorePosition == null) trail.remember(scroll.getScrollY());
+        state.putBoolean("accessPage", accessPage);
+        state.putInt("atIndex", trail.indexTop());
+        state.putStringArrayList("chapters", trail.chapters());
+        state.putIntegerArrayList("offsets", trail.offsets());
+    }
+
+    @Override public void onBackPressed() {
+        if (!handlingBack) super.onBackPressed();
+        else returnToPrevious();
+    }
+
+    private void returnToPrevious() {
+        if (accessPage) accessPage = false;
+        else trail.back();
+        render(false);
+    }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private TextView line(String text, int size, int color) {
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setTextColor(color);
+        v.setTextSize(size);
+        v.setLineSpacing(0, 1.16f);
+        v.setPadding(0, dp(5), 0, dp(5));
+        if (size >= 24) v.setTypeface(Typeface.SERIF);
+        page.addView(v);
+        return v;
+    }
+
+    private void rule() {
+        View v = new View(this);
+        v.setBackgroundColor(0xffd6d2c9);
+        page.addView(v, -1, dp(1));
+    }
+
+    private TextView link(CharSequence text, Runnable action) {
+        TextView v = line("", 16, INK);
+        v.setText(text);
+        v.setMinHeight(dp(54));
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        android.util.TypedValue value = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, value, true);
+        v.setBackgroundResource(value.resourceId);
+        v.setOnClickListener(x -> action.run());
+        rule();
+        return v;
+    }
+
+    private void show(String id) {
+        accessPage = false;
+        if (id == null) trail.contents();
+        else trail.open(id, scroll.getScrollY());
+        render(false);
+    }
+
+    private void render(boolean atNote) {
+        String id = trail.chapter();
+        if (handlingBack != (accessPage || id != null)) {
+            handlingBack = accessPage || id != null;
+            if (backHandler != null) backHandler.run();
+        }
+        page.removeAllViews();
+        try {
+            if (accessPage) access();
+            else if (id == null) contents();
+            else chapter(id);
+        } catch (Exception e) {
+            line("This section is unavailable.", 17, INK);
+            link("Back to contents", () -> show(null));
+        }
+        ViewTreeObserver observer = scroll.getViewTreeObserver();
+        if (restorePosition != null) observer.removeOnPreDrawListener(restorePosition);
+        restorePosition = () -> {
+            scroll.getViewTreeObserver().removeOnPreDrawListener(restorePosition);
+            restorePosition = null;
+            scroll.scrollTo(0, accessPage ? 0 : atNote ? page.getHeight() : trail.top());
+            return true;
+        };
+        observer.addOnPreDrawListener(restorePosition);
+    }
+
+    private void cover() throws JSONException {
+        LinearLayout jacket = new LinearLayout(this);
+        jacket.setOrientation(LinearLayout.VERTICAL);
+        jacket.setBackgroundColor(RED);
+        jacket.setPadding(dp(22), dp(20), dp(22), dp(22));
+        page.addView(jacket);
+        TextView imprint = new TextView(this);
+        imprint.setText("ARCHIVE");
+        imprint.setTextColor(0xfffffaf2);
+        imprint.setTextSize(12);
+        imprint.setLetterSpacing(0.12f);
+        LinearLayout marks = new LinearLayout(this);
+        marks.addView(imprint, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView volume = new TextView(this);
+        volume.setText("VOL. 01");
+        volume.setTextSize(12);
+        volume.setLetterSpacing(0.12f);
+        volume.setTextColor(0xfffffaf2);
+        marks.addView(volume);
+        jacket.addView(marks);
+        jacket.addView(new View(this) {
+            final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Path leaves = new Path();
+
+            @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+                ink.setStyle(Paint.Style.STROKE);
+                ink.setColor(0xfffff8ec);
+                ink.setStrokeWidth(dp(1));
+                leaves.reset();
+                for (int n = 0; n < 8; n++) {
+                    float edge = dp(21 + 8 * n);
+                    leaves.moveTo(0, edge);
+                    leaves.quadTo(w * .25f, dp(6 * n), w / 2f, dp(83));
+                    leaves.quadTo(w * .75f, dp(6 * n), w, edge);
+                }
+            }
+
+            @Override protected void onDraw(Canvas canvas) {
+                canvas.drawPath(leaves, ink);
+            }
+        }, -1, dp(102));
+        TextView title = new TextView(this);
+        title.setText(book.index.getString("title"));
+        title.setTextColor(0xfffffaf2);
+        title.setTypeface(Typeface.SERIF);
+        title.setLetterSpacing(-0.035f);
+        title.setTextSize(34);
+        title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        title.setAccessibilityHeading(true);
+        jacket.addView(title);
+    }
+
+    private TextView destination(CharSequence label, Runnable action) {
+        TextView item = link(label, action);
+        item.setPadding(0, dp(14), 0, dp(14));
+        android.graphics.drawable.ShapeDrawable arrow = new android.graphics.drawable.ShapeDrawable(
+            new android.graphics.drawable.shapes.Shape() {
+                @Override public void draw(Canvas canvas, Paint paint) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(2));
+                    paint.setColor(MUTED);
+                    canvas.drawLine(dp(4), dp(3), dp(9), dp(8), paint);
+                    canvas.drawLine(dp(9), dp(8), dp(4), dp(13), paint);
+                }
+            });
+        arrow.setBounds(0, 0, dp(12), dp(16));
+        item.setCompoundDrawablePadding(dp(12));
+        item.setCompoundDrawablesRelative(null, null, arrow, null);
+        return item;
+    }
+
+    private void contents() throws Exception {
+        TextView heading = line("Archive", 22, INK);
+        heading.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(0, 0, 0, dp(18));
+        cover();
+        line(book.index.getString("summary"), 16, INK).setPadding(0, dp(14), 0, dp(8));
+        line("Edition " + book.index.getString("version") + "   ·   " +
+            book.titles.length() + " chapters", 13, MUTED);
+        line("Contents", 24, INK).setPadding(0, dp(24), 0, dp(12));
+        rule();
+        int i = 0;
+        for (Iterator<String> keys = book.titles.keys(); keys.hasNext();) {
+            String id = keys.next();
+            android.text.SpannableString row = new android.text.SpannableString(
+                String.format(Locale.ROOT, "%02d    %s", ++i, book.titles.getString(id)));
+            row.setSpan(new android.text.style.ForegroundColorSpan(RED), 0, 2, 0);
+            row.setSpan(new android.text.style.TypefaceSpan("serif"), 0, 2, 0);
+            row.setSpan(new android.text.style.StyleSpan(Typeface.ITALIC), 0, 2, 0);
+            TextView item = destination("", () -> show(id));
+            int offset = Math.round(android.text.Layout.getDesiredWidth(row, 0, 6, item.getPaint()));
+            row.setSpan(new android.text.style.LeadingMarginSpan.Standard(0, offset), 0, row.length(), 0);
+            item.setText(row);
+        }
+        line("Access", 24, INK).setPadding(0, dp(24), 0, dp(12));
+        rule();
+        destination("Offer this book to agents · " + (offered() ? "On" : "Off"), () -> {
+            trail.remember(scroll.getScrollY());
+            accessPage = true;
+            render(false);
+        });
+    }
+
+    private boolean offered() {
+        return local.getBoolean("offer", false);
+    }
+
+    private void access() throws JSONException {
+        link("‹   Contents", this::returnToPrevious);
+        line("READ-ONLY LOOKUP", 13, RED).setPadding(0, dp(24), 0, dp(8));
+        line(book.index.getString("title"), 31, INK).setAccessibilityHeading(true);
+        rule();
+        Switch enable = new Switch(this);
+        enable.setText("Offer this book to agents");
+        enable.setTextSize(16);
+        enable.setTextColor(INK);
+        enable.setMinHeight(dp(56));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        enable.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{RED, MUTED}));
+        enable.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{0xffdfad9c, 0xffc6ccd0}));
+        enable.setChecked(offered());
+        page.addView(enable);
+        rule();
+        TextView detail = line(accessDescription(enable.isChecked()), 16, INK);
+        line("Practice notes stay on this device.", 14, MUTED);
+        enable.setOnCheckedChangeListener((v, checked) -> {
+            local.edit().putBoolean("offer",checked).apply();
+            detail.setText(accessDescription(checked));
+        });
+    }
+
+    private String accessDescription(boolean enabled) {
+        return enabled ? "Agents can look up public chapters. Turn this off to stop new requests."
+            : "Reading works offline. Turn this on to let agents look up public chapters.";
+    }
+
+    private void chapter(String id) throws Exception {
+        JSONObject u = book.page(id);
+        link("‹   Contents", () -> show(null));
+        line(u.getString("title"), 31, INK).setAccessibilityHeading(true);
+        line(u.getString("body"), 18, INK).setTypeface(Typeface.SERIF);
+        JSONArray steps = u.getJSONArray("diagram");
+        for (int i = 0; i < steps.length(); i++) {
+            TextView v = line((i == 0 ? "" : "↓\n") + steps.getString(i), 16, RED);
+            v.setBackgroundColor(0xfff3ede3);
+            v.setGravity(Gravity.CENTER);
+        }
+        String[] fields = {"when","avoid","method","verify"};
+        String[] labels = {"When to use it","Limits","Method","Check"};
+        for (int i = 0; i < fields.length; i++) {
+            line("\n" + labels[i], 16, RED).setTypeface(Typeface.DEFAULT_BOLD);
+            line(u.getString(fields[i]), 16, INK);
+        }
+        line("\nSOURCES", 13, RED);
+        JSONArray sources = u.getJSONArray("evidence");
+        for (int i = 0; i < sources.length(); i++) {
+            JSONObject source = sources.getJSONObject(i);
+            Uri uri = Uri.parse(source.getString("url"));
+            link(source.getString("title") + "  ↗", () -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
+                catch (ActivityNotFoundException e) { Toast.makeText(this, uri.toString(), Toast.LENGTH_LONG).show(); }
+            });
+        }
+        line("\nRELATED READING", 13, RED);
+        for (int i = 0; i < u.getJSONArray("related").length(); i++) {
+            String target = u.getJSONArray("related").getString(i);
+            link(book.titles.getString(target), () -> show(target));
+        }
+        line("\nPRIVATE PRACTICE", 13, RED);
+        if (local.contains(id)) {
+            line(local.getString(id, ""), 16, INK);
+            line("Recorded against edition " + local.getString(id + ".edition", ""), 14, MUTED);
+        }
+        link(local.contains(id) ? "Edit note" : "Add a practice note", () -> edit(id));
+    }
+
+    private void edit(String id) {
+        android.app.AlertDialog.Builder dialog = new android.app.AlertDialog.Builder(this);
+        LinearLayout editor = new LinearLayout(dialog.getContext());
+        editor.setOrientation(LinearLayout.VERTICAL);
+        editor.setPadding(dp(24), dp(22), dp(24), dp(4));
+        TextView title = new TextView(dialog.getContext());
+        title.setText("Private practice");
+        title.setTextColor(INK);
+        title.setTypeface(Typeface.SERIF);
+        title.setTextSize(23);
+        title.setAccessibilityHeading(true);
+        editor.addView(title);
+        TextView chapter = new TextView(dialog.getContext());
+        chapter.setText(book.titles.optString(id));
+        chapter.setTextColor(MUTED);
+        chapter.setTextSize(14);
+        chapter.setPadding(0, dp(5), 0, dp(14));
+        editor.addView(chapter);
+        EditText note = new EditText(dialog.getContext());
+        note.setTextSize(17);
+        note.setTextColor(INK);
+        note.setHintTextColor(MUTED);
+        note.setGravity(Gravity.TOP | Gravity.START);
+        note.setMinLines(3);
+        note.setMaxLines(5);
+        note.setPadding(0, dp(8), 0, dp(12));
+        editor.addView(note);
+        note.setHint("Where did this work or fail?");
+        String original = local.getString(id, "");
+        note.setText(original);
+        note.setSelection(note.length());
+        android.app.AlertDialog window = dialog.setView(editor)
+            .setPositiveButton("Save", (d, w) -> {
+                String value = note.getText().toString().trim();
+                if (!value.isEmpty()) {
+                    local.edit().putString(id, value).putString(id + ".edition", book.index.optString("version")).apply();
+                    render(true);
+                }
+            }).setNegativeButton("Cancel", null)
+            .setNeutralButton(local.contains(id) ? "Remove" : null, (d, w) -> {
+                local.edit().remove(id).remove(id + ".edition").apply();
+                render(true);
+            }).create();
+        window.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        window.show();
+        note.requestFocus();
+        Button save = window.getButton(DialogInterface.BUTTON_POSITIVE);
+        save.setEnabled(false);
+        note.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable text) {
+                String value = text.toString().trim();
+                save.setEnabled(!value.isEmpty() && !value.equals(original));
+            }
+        });
+        window.getButton(DialogInterface.BUTTON_NEGATIVE).setTextColor(INK);
+        window.getButton(DialogInterface.BUTTON_NEUTRAL).setTextColor(MUTED);
+    }
+}
