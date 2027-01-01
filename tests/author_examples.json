@@ -1,0 +1,10 @@
+{
+ "provenance":["Verify an unsupported claim from a secondhand article before citing it. Find the original publication and check its date.","Two reports disagree. Which figures are backed by raw data? Audit a quoted statistic against the original study."],
+ "experiment":["Is this optimization faster? Check identical results and timing on the same workload. Compare before and after runs with one change.","Benchmark old and new versions with fixed input and hardware. Reject missing output even when the runtime improves."],
+ "decision":["Teach a novice how an expert decides between two options based on a warning sign."],
+ "evaluation":["Our assistant was trained on examples used to test it. Measure accuracy on fresh unseen cases before enabling the feature."],
+ "release":["Roll back a broken edition after an update. Restore the previous version and check links."],
+ "personalization":["Can we share private information from a single user with others? Check consent and keep individual preferences separate."],
+ "index":["Search topics across books and handle alternative names for a chapter."],
+ "representation":["Write a short machine readable entry and a longer explanation for readers from the same finding."]
+}

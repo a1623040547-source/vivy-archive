@@ -1,0 +1,4 @@
+{
+  "lab:units":{"title":"Unit conversion","terms":["unit conversion","milliseconds","seconds","grams","kilograms","minutes","metres","kilometres","centimetres","metre","millilitres","litres","ms","kg","km","min","cm","mm","ml","g","s","m","l"],"method":"Convert both quantities to the same unit before comparing. 1 s = 1000 ms, 1 min = 60 s, 1 kg = 1000 g, 1 km = 1000 m."},
+  "lab:weighted":{"title":"Pooling groups","terms":["combined rate","weighted average","groups","batches","sites","samples","population","success","overall","cohorts","teams","people","percent","rate","passed","average","total","pooled"],"method":"Sum the counts of successes across groups and divide by all observations. Weight each rate by its sample size."}
+}
