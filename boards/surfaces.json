@@ -1,0 +1,14 @@
+{
+  "archive-reader": {
+    "sha256": "e9e7ccc64edab80ad39c7518efe6962f2b2f9a60e7130fae79c1cfcedb141d1d",
+    "targets": [
+      "library",
+      "book",
+      "chapter"
+    ],
+    "sources": [
+      "src/Reader.java",
+      "application/skills/archive/native/ArchiveReader.java"
+    ]
+  }
+}
