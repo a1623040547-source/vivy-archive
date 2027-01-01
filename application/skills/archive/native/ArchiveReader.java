@@ -230,10 +230,12 @@ public final class ArchiveReader extends Activity {
         observer.addOnPreDrawListener(restorePosition);
     }
 
+    private static final int[] JACKETS = {RED, 0xff264f53, 0xff594366, 0xff344965};
+
     private void cover() throws JSONException {
         LinearLayout jacket = new LinearLayout(this);
         jacket.setOrientation(LinearLayout.VERTICAL);
-        jacket.setBackgroundColor(RED);
+        jacket.setBackgroundColor(JACKETS[(volume - 1) % JACKETS.length]);
         jacket.setPadding(dp(22), dp(20), dp(22), dp(22));
         page.addView(jacket);
         TextView imprint = new TextView(this);
@@ -359,8 +361,7 @@ public final class ArchiveReader extends Activity {
         view.setElevation(dp(3));
         int pad = Math.round(width * .09f);
         view.setPadding(pad, pad, pad, pad);
-        int[] palette = {RED, 0xff264f53, 0xff594366, 0xff344965};
-        view.setBackgroundColor(palette[index % palette.length]);
+        view.setBackgroundColor(JACKETS[index % JACKETS.length]);
         android.util.TypedValue ripple = new android.util.TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
         view.setForeground(getDrawable(ripple.resourceId));
