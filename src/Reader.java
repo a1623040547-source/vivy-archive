@@ -20,6 +20,8 @@ public final class Reader extends Activity {
     private final ReadingTrail trail = new ReadingTrail();
     private final Map<String, Book> library = new LinkedHashMap<>();
     private int libraryTop;
+    private String contentsAnchor;
+    private int contentsInset;
     private int volume;
     private LinearLayout page;
     private ScrollView scroll;
@@ -84,6 +86,8 @@ public final class Reader extends Activity {
             if (book != null && state.getString("edition", book.index.optString("version"))
                     .equals(book.index.optString("version"))) {
                 accessPage = state.getBoolean("accessPage");
+                contentsAnchor = state.getString("contentsAnchor");
+                contentsInset = state.getInt("contentsInset");
                 if (state.containsKey("chapters")) {
                     trail.restore(state.getInt("atIndex"), state.getStringArrayList("chapters"),
                         state.getIntegerArrayList("offsets"), book.titles::has);
@@ -174,6 +178,22 @@ public final class Reader extends Activity {
         if (book == null) return;
         state.putString("edition", book.index.optString("version"));
         if (!accessPage && restorePosition == null) trail.remember(scroll.getScrollY());
+        // The cover and summary above the contents reflow with font size.
+        if (!accessPage && trail.chapter() == null) {
+            if (restorePosition == null) {
+                int top = scroll.getScrollY();
+                for (int i = 0; i < page.getChildCount(); i++) {
+                    View row = page.getChildAt(i);
+                    if (row.getTag() instanceof String && row.getTop() <= top && top <= row.getBottom()) {
+                        contentsAnchor = (String) row.getTag();
+                        contentsInset = top - row.getTop();
+                        break;
+                    }
+                }
+            }
+            state.putString("contentsAnchor", contentsAnchor);
+            state.putInt("contentsInset", contentsInset);
+        }
         state.putBoolean("accessPage", accessPage);
         state.putInt("atIndex", trail.indexTop());
         state.putStringArrayList("chapters", trail.chapters());
@@ -262,7 +282,15 @@ public final class Reader extends Activity {
         restorePosition = () -> {
             scroll.getViewTreeObserver().removeOnPreDrawListener(restorePosition);
             restorePosition = null;
-            scroll.scrollTo(0, book == null ? libraryTop : accessPage ? 0 : atNote ? page.getHeight() : readingTop());
+            int top = book == null ? libraryTop : accessPage ? 0 : atNote ? page.getHeight() : readingTop();
+            if (contentsAnchor != null && book != null && !accessPage && id == null) {
+                View row = page.findViewWithTag(contentsAnchor);
+                if (row != null && row != page) {
+                    top = row.getTop() + (contentsInset < row.getHeight() ? contentsInset : 0);
+                }
+            }
+            contentsAnchor = null;
+            scroll.scrollTo(0, top);
             return true;
         };
         observer.addOnPreDrawListener(restorePosition);
@@ -465,6 +493,7 @@ public final class Reader extends Activity {
             TextView item = destination("", () -> show(id));
             int offset = Math.round(android.text.Layout.getDesiredWidth(row, 0, 6, item.getPaint()));
             row.setSpan(new android.text.style.LeadingMarginSpan.Standard(0, offset), 0, row.length(), 0);
+            item.setTag(id);
             item.setText(row);
         }
         if (!"cookbook".equals(book.index.optString("id"))) return;
