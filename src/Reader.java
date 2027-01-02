@@ -122,9 +122,44 @@ public final class Reader extends Activity {
         return "position." + book.index.optString("version") + "." + trail.chapter();
     }
 
+    private TextView prose;
+    private int restoredProseTop = -1;
+
+    // A pixel offset is exact only until text reflows. Keep a character and its
+    // distance from the viewport edge, scoped to the existing edition bookmark.
     private void rememberChapter() {
-        if (book != null && trail.chapter() != null && restorePosition == null)
-            local.edit().putInt(bookmark(), scroll.getScrollY()).apply();
+        if (book == null || trail.chapter() == null || restorePosition != null) return;
+        int top = scroll.getScrollY();
+        String key = bookmark();
+        if (top == restoredProseTop) {
+            if (top != local.getInt(key, -1)) local.edit().putInt(key, top).apply();
+            return;
+        }
+        SharedPreferences.Editor edit = local.edit().putInt(key, top)
+            .remove(key + ".char").remove(key + ".gap");
+        if (prose != null && prose.getLayout() != null) {
+            android.text.Layout layout = prose.getLayout();
+            int y = top - prose.getTop() - prose.getTotalPaddingTop();
+            if (y >= 0 && y < layout.getHeight()) {
+                int line = layout.getLineForVertical(y);
+                if (layout.getLineTop(line) < y && line + 1 < layout.getLineCount()) line++;
+                edit.putInt(key + ".char", layout.getLineStart(line))
+                    .putInt(key + ".gap", layout.getLineTop(line) - y);
+            }
+        }
+        edit.apply();
+    }
+
+    private int readingTop() {
+        int top = trail.top();
+        if (prose == null || prose.getLayout() == null || trail.chapter() == null) return top;
+        String key = bookmark();
+        int at = local.getInt(key + ".char", -1);
+        if (top != local.getInt(key, -1) || at < 0 || at >= prose.length()) return top;
+        android.text.Layout layout = prose.getLayout();
+        restoredProseTop = prose.getTop() + prose.getTotalPaddingTop()
+            + layout.getLineTop(layout.getLineForOffset(at)) - local.getInt(key + ".gap", 0);
+        return restoredProseTop;
     }
 
     @Override protected void onPause() {
@@ -208,6 +243,8 @@ public final class Reader extends Activity {
             handlingBack = book != null;
             if (backHandler != null) backHandler.run();
         }
+        prose = null;
+        restoredProseTop = -1;
         page.removeAllViews();
         try {
             page.setTag(book == null ? "archive-reader/library" :
@@ -225,7 +262,7 @@ public final class Reader extends Activity {
         restorePosition = () -> {
             scroll.getViewTreeObserver().removeOnPreDrawListener(restorePosition);
             restorePosition = null;
-            scroll.scrollTo(0, book == null ? libraryTop : accessPage ? 0 : atNote ? page.getHeight() : trail.top());
+            scroll.scrollTo(0, book == null ? libraryTop : accessPage ? 0 : atNote ? page.getHeight() : readingTop());
             return true;
         };
         observer.addOnPreDrawListener(restorePosition);
@@ -481,7 +518,8 @@ public final class Reader extends Activity {
         JSONObject u = book.page(id);
         link("‹   Contents", () -> show(null));
         line(u.getString("title"), 31, INK).setAccessibilityHeading(true);
-        line(u.getString("body"), 18, INK).setTypeface(Typeface.SERIF);
+        prose = line(u.getString("body"), 18, INK);
+        prose.setTypeface(Typeface.SERIF);
         JSONArray steps = u.getJSONArray("diagram");
         for (int i = 0; i < steps.length(); i++) {
             TextView v = line((i == 0 ? "" : "↓\n") + steps.getString(i), 16, RED);
